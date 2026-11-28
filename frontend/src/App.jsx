@@ -5,6 +5,8 @@ import { authApi, legalApi } from './api';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
 import Footer from './components/Footer';
+import GlobalPanicBanner from './components/GlobalPanicBanner';
+import ErrorBoundary from './components/ErrorBoundary';
 
 // Screens
 import SignInScreen from './screens/SignInScreen';
@@ -23,16 +25,9 @@ import ConsentModal from './screens/ConsentModal';
 // Module 2 Master Data Screens
 import ClientsScreen from './screens/ClientsScreen';
 import SitesScreen from './screens/SitesScreen';
-import CommercialScreen from './screens/CommercialScreen';
 
 // Module 3 Guard Management Screens
 import GuardsScreen from './screens/GuardsScreen';
-
-// Module 4 Service Request & Quotations Screen
-import ServiceRequestsScreen from './screens/ServiceRequestsScreen';
-
-// Module 5 Deployment and Roster Screen
-import DeploymentDashboardScreen from './screens/DeploymentDashboardScreen';
 
 // Module 6 Attendance Screen
 import AttendanceDashboardScreen from './screens/AttendanceDashboardScreen';
@@ -49,17 +44,11 @@ import PanicEscalationScreen from './screens/PanicEscalationScreen';
 // Module 10 Client Portal Screen
 import ClientPortalScreen from './screens/ClientPortalScreen';
 
-// Module 11 Billing and Invoices Screen
-import BillingInvoicesScreen from './screens/BillingInvoicesScreen';
-
-// Module 12 Armed Guard and Weapons Register Screen
-import WeaponsRegisterScreen from './screens/WeaponsRegisterScreen';
-
 // Module 13 Reports and Dashboards Screen
 import ReportsDashboardsScreen from './screens/ReportsDashboardsScreen';
 
-// Module 14 Payroll and Compensation Screen
-import PayrollScreen from './screens/PayrollScreen';
+// Mobile Guard App Screen
+import GuardMobileScreen from './screens/GuardMobileScreen';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -94,7 +83,12 @@ export default function App() {
         if (userData.must_change_password) {
           setAuthView('force_password');
         } else {
-          setActiveTab(userData.role === 'ADMIN' ? 'users' : userData.role === 'CLIENT' ? 'client-portal' : 'profile');
+          setActiveTab(
+            userData.role === 'ADMIN' ? 'users' :
+            userData.role === 'SUPERVISOR' ? 'monitoring' :
+            userData.role === 'CLIENT' ? 'client-portal' :
+            userData.role === 'GUARD' ? 'guard-mobile' : 'profile'
+          );
           checkConsent();
         }
       } catch (err) {
@@ -126,7 +120,12 @@ export default function App() {
       setAuthView('force_password');
     } else {
       setAuthView('signin');
-      setActiveTab(userData.role === 'ADMIN' ? 'users' : userData.role === 'CLIENT' ? 'client-portal' : 'profile');
+      setActiveTab(
+        userData.role === 'ADMIN' ? 'users' :
+        userData.role === 'SUPERVISOR' ? 'monitoring' :
+        userData.role === 'CLIENT' ? 'client-portal' :
+        userData.role === 'GUARD' ? 'guard-mobile' : 'profile'
+      );
       checkConsent();
     }
   };
@@ -224,10 +223,28 @@ export default function App() {
         onSuccess={() => {
           setUser({ ...user, must_change_password: false });
           setAuthView('signin');
-          setActiveTab(user.role === 'ADMIN' ? 'users' : user.role === 'CLIENT' ? 'client-portal' : 'profile');
+          setActiveTab(user.role === 'ADMIN' ? 'users' : user.role === 'CLIENT' ? 'client-portal' : user.role === 'GUARD' ? 'guard-mobile' : 'profile');
           checkConsent();
         }}
       />
+    );
+  }
+
+  // Dedicated mobile app view for Guard role
+  if (user.role === 'GUARD') {
+    return (
+      <div className="min-h-screen bg-slate-900 flex justify-center">
+        {needsConsent && (
+          <ConsentModal
+            onConsentAccepted={() => setNeedsConsent(false)}
+            onLogout={handleLogout}
+          />
+        )}
+        <div className="w-full max-w-md bg-white min-h-screen shadow-2xl flex flex-col">
+          <GlobalPanicBanner user={user} />
+          <GuardMobileScreen currentUser={user} onLogout={handleLogout} />
+        </div>
+      </div>
     );
   }
 
@@ -250,6 +267,9 @@ export default function App() {
         activeTab={activeTab}
       />
 
+      {/* Global Emergency Panic Banner (Visible to All Roles) */}
+      <GlobalPanicBanner user={user} />
+
       {/* Main Workspace Body */}
       <div className="flex-1 flex max-w-7xl w-full mx-auto">
         {/* Left Sidebar */}
@@ -261,80 +281,68 @@ export default function App() {
 
         {/* Dynamic Screen Content */}
         <main className="flex-1 p-6 md:p-8 overflow-y-auto">
-          {/* Module 14 Payroll & Compensation */}
-          {activeTab === 'payroll' && <PayrollScreen currentUser={user} />}
+          <ErrorBoundary>
+            {/* Operational Overview & Reports */}
+            {activeTab === 'reports' && <ReportsDashboardsScreen currentUser={user} onNavigate={handleNavigate} />}
 
-          {/* Module 13 Reports & Dashboards */}
-          {activeTab === 'reports' && <ReportsDashboardsScreen currentUser={user} />}
+            {/* Module 10 Client Portal */}
+            {(activeTab === 'client-portal' || (activeTab === 'assigned-sites' && user?.role === 'CLIENT') || (activeTab === 'sites' && user?.role === 'CLIENT')) && (
+              <ClientPortalScreen user={user} initialTab={activeTab === 'client-portal' ? 'dashboard' : 'sites'} />
+            )}
 
-          {/* Module 12 Armed Guard & Weapons Register */}
-          {activeTab === 'weapons' && <WeaponsRegisterScreen currentUser={user} />}
+            {/* Module 9 Panic and Escalation */}
+            {activeTab === 'panic' && user?.role !== 'CLIENT' && <PanicEscalationScreen currentUser={user} />}
 
-          {/* Module 11 Billing & Invoices */}
-          {activeTab === 'billing-invoices' && <BillingInvoicesScreen currentUser={user} />}
+            {/* Module 8 Incident and Request Management */}
+            {activeTab === 'incidents' && user?.role !== 'CLIENT' && <IncidentManagementScreen currentUser={user} />}
 
-          {/* Module 10 Client Portal */}
-          {activeTab === 'client-portal' && <ClientPortalScreen user={user} />}
+            {/* Module 7 Live Monitoring */}
+            {activeTab === 'monitoring' && <LiveMonitoringScreen currentUser={user} />}
 
-          {/* Module 9 Panic and Escalation */}
-          {activeTab === 'panic' && <PanicEscalationScreen currentUser={user} />}
+            {/* Module 6 Attendance & Verification */}
+            {activeTab === 'attendance' && <AttendanceDashboardScreen currentUser={user} />}
 
-          {/* Module 8 Incident and Request Management */}
-          {activeTab === 'incidents' && <IncidentManagementScreen currentUser={user} />}
+            {/* Module 3 Guard Management Screen */}
+            {activeTab === 'guards' && <GuardsScreen currentUser={user} />}
 
-          {/* Module 7 Live Monitoring */}
-          {activeTab === 'monitoring' && <LiveMonitoringScreen currentUser={user} />}
+            {/* Module 2 Master Data Screens */}
+            {activeTab === 'clients' && <ClientsScreen />}
+            {activeTab === 'sites' && user?.role !== 'CLIENT' && <SitesScreen currentUser={user} />}
 
-          {/* Module 6 Attendance & Verification */}
-          {activeTab === 'attendance' && <AttendanceDashboardScreen currentUser={user} />}
+            {/* Module 1 Foundation Screens */}
+            {activeTab === 'users' && (
+              selectedUserId ? (
+                <UserDetailScreen
+                  userId={selectedUserId}
+                  onBack={() => setSelectedUserId(null)}
+                />
+              ) : (
+                <UserListScreen
+                  onSelectUser={(userId) => setSelectedUserId(userId)}
+                />
+              )
+            )}
 
-          {/* Module 5 Deployment & Roster */}
-          {activeTab === 'roster' && <DeploymentDashboardScreen currentUser={user} />}
+            {activeTab === 'devices' && <DeviceChangeScreen />}
 
-          {/* Module 4 Service Requests & Quotations */}
-          {activeTab === 'service-requests' && <ServiceRequestsScreen user={user} />}
+            {activeTab === 'notifications' && (
+              <NotificationCenterScreen user={user} />
+            )}
 
-          {/* Module 3 Guard Management Screen */}
-          {activeTab === 'guards' && <GuardsScreen />}
+            {activeTab === 'audit' && <AuditLogScreen />}
 
-          {/* Module 2 Master Data Screens */}
-          {activeTab === 'clients' && <ClientsScreen />}
-          {activeTab === 'sites' && <SitesScreen />}
-          {activeTab === 'commercial' && <CommercialScreen />}
+            {activeTab === 'settings' && <SystemSettingsScreen />}
 
-          {/* Module 1 Foundation Screens */}
-          {activeTab === 'users' && (
-            selectedUserId ? (
-              <UserDetailScreen
-                userId={selectedUserId}
-                onBack={() => setSelectedUserId(null)}
+            {activeTab === 'profile' && (
+              <ProfileScreen
+                user={user}
+                onUserUpdated={(updated) => setUser(updated)}
+                onLogoutAll={handleLogoutAll}
               />
-            ) : (
-              <UserListScreen
-                onSelectUser={(userId) => setSelectedUserId(userId)}
-              />
-            )
-          )}
+            )}
 
-          {activeTab === 'devices' && <DeviceChangeScreen />}
-
-          {activeTab === 'notifications' && (
-            <NotificationCenterScreen user={user} />
-          )}
-
-          {activeTab === 'audit' && <AuditLogScreen />}
-
-          {activeTab === 'settings' && <SystemSettingsScreen />}
-
-          {activeTab === 'profile' && (
-            <ProfileScreen
-              user={user}
-              onUserUpdated={(updated) => setUser(updated)}
-              onLogoutAll={handleLogoutAll}
-            />
-          )}
-
-          {activeTab === 'legal' && <LegalScreen />}
+            {activeTab === 'legal' && <LegalScreen />}
+          </ErrorBoundary>
         </main>
       </div>
 

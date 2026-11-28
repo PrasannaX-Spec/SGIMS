@@ -236,9 +236,13 @@ export const incidentApi = {
 
 export const panicApi = {
   getActiveAlerts: () => api.get('/panic-escalation/alerts/active/'),
+  getCompanyActiveAlerts: () => api.get('/panic-escalation/alerts/active/?all_active=true'),
   getAlerts: (params) => api.get('/panic-escalation/alerts/', { params }),
   getAlertDetail: (id) => api.get(`/panic-escalation/alerts/${id}/`),
   triggerPanic: (data) => api.post('/panic-escalation/alerts/trigger/', data),
+  togglePanic: (data) => api.post('/panic-escalation/alerts/toggle/', data),
+  deactivatePanic: (id) => api.post(`/panic-escalation/alerts/${id}/deactivate/`),
+  quickResolveAlert: (id, data) => api.post(`/panic-escalation/alerts/${id}/quick-resolve/`, data),
   acknowledgeAlert: (id, data) => api.post(`/panic-escalation/alerts/${id}/acknowledge/`, data),
   recordAction: (id, data) => api.post(`/panic-escalation/alerts/${id}/action/`, data),
   sendAreYouSafe: (id) => api.post(`/panic-escalation/alerts/${id}/are-you-safe/`),
