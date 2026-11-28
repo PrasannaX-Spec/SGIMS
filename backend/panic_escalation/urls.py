@@ -5,8 +5,13 @@ app_name = 'panic_escalation'
 
 urlpatterns = [
     # 1. Panic Alerts Lifecycle
+    path('alerts/active/', views.PanicAlertListCreateView.as_view(), name='alert-active'),
+    path('alerts/toggle/', views.PanicToggleView.as_view(), name='alert-toggle'),
+    path('alerts/trigger/', views.PanicAlertListCreateView.as_view(), name='alert-trigger'),
     path('alerts/', views.PanicAlertListCreateView.as_view(), name='alert-list-create'),
     path('alerts/<uuid:alert_id>/', views.PanicAlertDetailView.as_view(), name='alert-detail'),
+    path('alerts/<uuid:alert_id>/deactivate/', views.PanicDeactivateView.as_view(), name='alert-deactivate'),
+    path('alerts/<uuid:alert_id>/quick-resolve/', views.PanicQuickResolveView.as_view(), name='alert-quick-resolve'),
     path('alerts/<uuid:alert_id>/acknowledge/', views.PanicAcknowledgeView.as_view(), name='alert-acknowledge'),
     path('alerts/<uuid:alert_id>/positions/', views.PanicPositionUpdateView.as_view(), name='alert-positions'),
     path('alerts/<uuid:alert_id>/actions/', views.PanicResponderActionView.as_view(), name='alert-actions'),

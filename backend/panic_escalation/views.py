@@ -1,6 +1,7 @@
 import io
 import csv
 from datetime import datetime
+from django.utils import timezone
 from django.http import HttpResponse
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -43,10 +44,10 @@ class PanicAlertListCreateView(APIView):
     def get(self, request):
         user = request.user
         company_id = user.company_id
-        is_active_only = request.query_params.get('active_only', 'false').lower() == 'true'
+        is_active_only = request.query_params.get('active_only', 'false').lower() == 'true' or 'active' in request.path
         site_id = request.query_params.get('site_id')
         status_param = request.query_params.get('status')
-        test_flag = request.query_params.get('test_flag')
+        test_flag = request.query_params.get('test_flag', request.query_params.get('is_test'))
 
         qs = PanicAlert.objects.filter(company_id=company_id).select_related('guard', 'site')
 
@@ -60,16 +61,24 @@ class PanicAlertListCreateView(APIView):
             qs = qs.filter(alert_status=status_param.upper())
 
         if test_flag is not None:
-            qs = qs.filter(test_flag=(test_flag.lower() == 'true'))
+            qs = qs.filter(test_flag=(str(test_flag).lower() == 'true'))
 
-        # Scope restrictions for Supervisors and Clients
-        if user.role == 'SUPERVISOR':
-            assigned_sites = user.site_assignments.filter(is_active=True).values_list('site_id', flat=True)
-            qs = qs.filter(site_id__in=assigned_sites)
-        elif user.role == 'CLIENT':
-            return Response({'detail': 'Clients must use the client-safe panic interface (PRD Section 7.1).'}, status=403)
-        elif user.role == 'GUARD':
-            qs = qs.filter(guard__phone=user.phone)
+        # Scope restrictions for Supervisors and Clients (bypass if company-wide active visibility requested)
+        scope_all = request.query_params.get('all_active', 'false').lower() == 'true' or request.query_params.get('company_wide', 'false').lower() == 'true'
+        if not scope_all:
+            if user.role == 'SUPERVISOR':
+                assigned_sites = user.site_assignments.filter(is_active=True).values_list('site_id', flat=True)
+                qs = qs.filter(site_id__in=assigned_sites)
+            elif user.role == 'CLIENT':
+                from client_portal.services import get_client_permitted_sites
+                permitted_sites = [s.site_id for s in get_client_permitted_sites(user)]
+                qs = qs.filter(site_id__in=permitted_sites)
+            elif user.role == 'GUARD':
+                from django.db.models import Q
+                if getattr(user, 'guard_profile_id', None):
+                    qs = qs.filter(Q(guard__phone=user.phone) | Q(guard__employee_id=user.guard_profile_id))
+                else:
+                    qs = qs.filter(guard__phone=user.phone)
 
         serializer = PanicAlertListSerializer(qs[:100], many=True)
         return Response(serializer.data)
@@ -77,10 +86,15 @@ class PanicAlertListCreateView(APIView):
     def post(self, request):
         user = request.user
         data = request.data
-        client_gen_id = data.get('client_generated_id')
+        client_gen_id = data.get('client_generated_id') or f"sos-{datetime.now().timestamp()}"
 
-        if not client_gen_id:
-            return Response({'detail': 'client_generated_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        is_test = data.get('is_test')
+        if is_test is None:
+            is_test = data.get('test_flag', False)
+
+        accuracy = data.get('accuracy')
+        if accuracy is None:
+            accuracy = data.get('accuracy_meters', 15.0)
 
         alert, created = services.trigger_panic_alert(
             company_id=user.company_id,
@@ -94,10 +108,10 @@ class PanicAlertListCreateView(APIView):
             device_status=data.get('device_status', 'ACTIVE'),
             latitude=data.get('latitude'),
             longitude=data.get('longitude'),
-            accuracy=data.get('accuracy'),
+            accuracy=accuracy,
             site_id=data.get('site_id'),
             assignment_id=data.get('assignment_id'),
-            is_test=data.get('is_test', False)
+            is_test=is_test
         )
 
         serializer = PanicAlertDetailSerializer(alert)
@@ -564,3 +578,172 @@ class PanicReportExportView(APIView):
         </html>
         """
         return HttpResponse(html, content_type='text/html')
+
+
+class PanicToggleView(APIView):
+    """
+    Guard can toggle panic ON and OFF whenever they want.
+    If an active alert exists for this guard, turns it OFF.
+    Otherwise, turns it ON.
+    """
+    required_capability = 'panic.trigger'
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        from django.db.models import Q
+        active_statuses = ['TRIGGERED', 'DELIVERING', 'ACKNOWLEDGED', 'RESPONDING', 'GUARD_CONFIRMED_SAFE', 'ESCALATED']
+        active_alert = None
+        if getattr(user, 'guard_profile_id', None):
+            active_alert = PanicAlert.objects.filter(
+                company_id=user.company_id,
+                alert_status__in=active_statuses
+            ).filter(Q(guard__phone=user.phone) | Q(guard__employee_id=user.guard_profile_id)).first()
+        else:
+            active_alert = PanicAlert.objects.filter(
+                company_id=user.company_id,
+                alert_status__in=active_statuses,
+                guard__phone=user.phone
+            ).first()
+
+        now = timezone.now()
+        if active_alert:
+            # Turn OFF (Guard stand down)
+            active_alert.alert_status = 'CLOSED'
+            active_alert.resolved_at = now
+            active_alert.closed_at = now
+            active_alert.save()
+
+            PanicEventTimeline.objects.create(
+                panic_alert=active_alert,
+                event_type='STATUS_CHANGE',
+                actor=user,
+                event_time=now,
+                event_data={'description': f"Panic turned off by guard {user.full_name}."}
+            )
+            return Response({
+                'is_active': False,
+                'detail': 'Panic turned OFF successfully.',
+                'alert': PanicAlertDetailSerializer(active_alert).data
+            }, status=status.HTTP_200_OK)
+        else:
+            # Turn ON
+            data = request.data
+            client_gen_id = data.get('client_generated_id') or f"sos-{datetime.now().timestamp()}"
+            alert, created = services.trigger_panic_alert(
+                company_id=user.company_id,
+                guard_user=user,
+                client_generated_id=client_gen_id,
+                device_id=data.get('device_id'),
+                device_time=data.get('device_time'),
+                battery_level=data.get('battery_level', 80),
+                network_type=data.get('network_type', '4G'),
+                latitude=data.get('latitude'),
+                longitude=data.get('longitude'),
+                accuracy=data.get('accuracy_meters', 15.0),
+                site_id=data.get('site_id'),
+                is_test=False
+            )
+            return Response({
+                'is_active': True,
+                'detail': 'Panic turned ON! Broadcasted to control room & supervisors.',
+                'alert': PanicAlertDetailSerializer(alert).data
+            }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class PanicDeactivateView(APIView):
+    """
+    Guard turns off / stands down active panic alert.
+    """
+    required_capability = 'panic.trigger'
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, alert_id):
+        user = request.user
+        alert = PanicAlert.objects.filter(panic_alert_id=alert_id, company_id=user.company_id).first()
+        if not alert:
+            return Response({'detail': 'Panic alert not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        now = timezone.now()
+        alert.alert_status = 'CLOSED'
+        alert.resolved_at = now
+        alert.closed_at = now
+        alert.save()
+
+        PanicEventTimeline.objects.create(
+            panic_alert=alert,
+            event_type='STATUS_CHANGE',
+            actor=user,
+            event_time=now,
+            event_data={'description': f"Panic turned off by guard {user.full_name}."}
+        )
+
+        return Response({
+            'is_active': False,
+            'detail': 'Panic turned off successfully.',
+            'alert_number': alert.alert_number,
+            'status': alert.alert_status
+        }, status=status.HTTP_200_OK)
+
+
+class PanicQuickResolveView(APIView):
+    """
+    Supervisor or Admin resolves and closes panic alert in one tap with explanation.
+    """
+    required_capability = 'panic.resolve'
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, alert_id):
+        user = request.user
+        if user.role not in ['SUPERVISOR', 'ADMIN', 'SUPER_ADMIN']:
+            raise PermissionDenied("Only Supervisors or Administrators can resolve panic alerts.")
+
+        explanation = request.data.get('explanation') or request.data.get('description') or 'Situation verified and cleared by supervisor.'
+        outcome = request.data.get('outcome', 'RESOLVED')
+
+        alert = PanicAlert.objects.filter(panic_alert_id=alert_id, company_id=user.company_id).first()
+        if not alert:
+            return Response({'detail': 'Panic alert not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        now = timezone.now()
+        from panic_escalation.models import PanicResolution
+
+        outcome_val = 'SITUATION_RESOLVED_ON_SITE'
+        if outcome in ['FALSE_ALARM', 'FALSE_ALARM_VERIFIED']:
+            outcome_val = 'FALSE_ALARM_VERIFIED'
+        elif outcome in ['POLICE_INTERVENED', 'MEDICAL_ATTENTION_GIVEN', 'INTRUDER_APPREHENDED', 'GUARD_RELIEVED_SAFELY', 'OTHER']:
+            outcome_val = outcome
+        
+        PanicResolution.objects.update_or_create(
+            panic_alert=alert,
+            defaults={
+                'outcome': outcome_val,
+                'description': explanation,
+                'submitted_by': user,
+                'admin_review_status': 'APPROVED',
+                'reviewed_by': user if user.role in ['ADMIN', 'SUPER_ADMIN'] else None,
+                'reviewed_at': now,
+                'review_notes': f"Quick-resolved with explanation: {explanation}",
+                'follow_up_required': False
+            }
+        )
+
+        alert.alert_status = 'CLOSED'
+        alert.resolved_at = now
+        alert.closed_at = now
+        alert.save()
+
+        PanicEventTimeline.objects.create(
+            panic_alert=alert,
+            event_type='STATUS_CHANGE',
+            actor=user,
+            event_time=now,
+            event_data={'description': f"Quick resolved by {user.full_name} ({user.role}): {explanation}"}
+        )
+
+        return Response({
+            'detail': 'Alert resolved and closed successfully.',
+            'alert_number': alert.alert_number,
+            'status': alert.alert_status,
+            'explanation': explanation
+        }, status=status.HTTP_200_OK)

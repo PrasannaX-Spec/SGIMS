@@ -148,6 +148,8 @@ class LiveMonitoringMapView(APIView):
         status_param = request.query_params.get('status')
         if status_param and status_param != 'ALL':
             qs = qs.filter(primary_status=status_param)
+        elif not status_param:
+            qs = qs.exclude(primary_status='off_duty')
 
         has_alert = request.query_params.get('has_alert')
         if has_alert == 'true':
@@ -182,6 +184,8 @@ class MonitoringStatusBoardView(APIView):
         status_param = request.query_params.get('status')
         if status_param and status_param != 'ALL':
             qs = qs.filter(primary_status=status_param)
+        elif not status_param:
+            qs = qs.exclude(primary_status='off_duty')
 
         search = request.query_params.get('search')
         if search:

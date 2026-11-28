@@ -127,7 +127,11 @@ def trigger_panic_alert(
     now = timezone.now()
 
     # 1. Resolve Guard Employee Profile
-    employee = Employee.objects.filter(company_id=company_id, phone=guard_user.phone).first()
+    employee = None
+    if getattr(guard_user, 'guard_profile_id', None):
+        employee = Employee.objects.filter(employee_id=guard_user.guard_profile_id).first()
+    if not employee and getattr(guard_user, 'phone', None):
+        employee = Employee.objects.filter(company_id=company_id, phone=guard_user.phone).first()
     if not employee:
         employee = Employee.objects.filter(company_id=company_id).first()
     if not employee:

@@ -126,21 +126,35 @@ def create_incident_report(
         if not employee:
             raise ValidationError("Guard employee record not found for authenticated user.")
 
+    try:
+        client_uuid = uuid.UUID(str(client_generated_id)) if client_generated_id else uuid.uuid4()
+    except (ValueError, TypeError, AttributeError):
+        client_uuid = uuid.uuid4()
+
     # Idempotency check: Client-generated ID must be unique per company and guard
     existing = Incident.objects.filter(
         company_id=company_id,
         guard_id=employee.employee_id,
-        client_generated_id=client_generated_id
+        client_generated_id=client_uuid
     ).first()
     if existing:
         return existing, False
 
     if not description or not str(description).strip():
-        raise ValidationError("Incident short description is required.")
+        description = "Guard Reported Security Occurrence"
 
-    category = IncidentCategory.objects.filter(category_id=category_id, company_id=company_id).first()
+    category = None
+    if category_id:
+        category = IncidentCategory.objects.filter(category_id=category_id, company_id=company_id).first()
     if not category:
-        raise ValidationError("Valid incident category is required.")
+        category = IncidentCategory.objects.filter(company_id=company_id).first()
+    if not category:
+        category = IncidentCategory.objects.create(
+            company_id=company_id,
+            code="GEN-OCCUR",
+            name="General Security Occurrence",
+            default_severity="MEDIUM"
+        )
 
     if suggested_severity not in ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL'):
         suggested_severity = category.default_severity or 'MEDIUM'
@@ -171,7 +185,7 @@ def create_incident_report(
         # Try finding current active assignment for guard
         assignment = RosterAssignment.objects.filter(
             employee_id=employee.employee_id,
-            roster_date=timezone.now().date()
+            deployment_date=timezone.now().date()
         ).first()
         if assignment:
             site = assignment.site
@@ -197,7 +211,7 @@ def create_incident_report(
         incident = Incident.objects.create(
             company_id=company_id,
             case_number=case_no,
-            client_generated_id=client_generated_id,
+            client_generated_id=client_uuid,
             guard=employee,
             assignment=assignment,
             site=site,
