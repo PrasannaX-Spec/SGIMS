@@ -142,8 +142,8 @@ python init_db.py
 
 This single command will:
 1. Connect to PostgreSQL.
-2. Drop and recreate the `security_erp` schema safely.
-3. Sequentially apply all 8 module SQL schemas in order:
+2. Drop and recreate the `security_erp` schema safely (if `--reset` is passed).
+3. Sequentially apply all 14 module SQL schemas in order:
    - `security_agency_erp_schema_postgresql.sql` (Base types, domains & schema)
    - `module1_foundation_schema.sql` (Auth, Users, Scopes, Consents, Devices)
    - `module2_master_data_schema.sql` (Clients, Sites, Geofences, Rates)
@@ -152,14 +152,22 @@ This single command will:
    - `module5_deployment_roster_schema.sql` (Shifts, Slots, Rosters)
    - `module6_attendance_schema.sql` (Attendance, Evidence, Geofence)
    - `module7_live_monitoring_schema.sql` (Telemetry, Radar, Alerts, Trails)
+   - `module8_incident_request_schema.sql` (Incident Reports, Forensic Intake, Requests)
+   - `module9_panic_escalation_schema.sql` (Panic Alerts, Escalation Stages 0-4, Drills)
+   - `module10_client_portal_schema.sql` (Client Portal Configs, Safe Cards, Access)
+   - `module11_billing_invoices_schema.sql` (Billing Runs, Invoices, Payments, Aging)
+   - `module12_weapons_register_schema.sql` (Armoury, Weapons, Ammo, Issue/Return Logs)
+   - `module13_reports_dashboards_schema.sql` (81 KPI Metrics, Scheduled Exports, Dictionaries)
+   - `module14_payroll_schema.sql` (Pay Runs, Components, Payslips, Advances, Deductions)
 4. Initialize system configuration settings and notification categories.
-5. Seed the default Organization (`Karnataka Security Services Ltd`) and default Administrator account.
+5. Seed default defaults for Modules 8, 9, 10, 12, 13, and 14.
+6. Seed the default Organization (`Karnataka Security Services Ltd`) and default Administrator account.
 
 ---
 
 ### Step 4.5: Run Backend Automated Tests
 
-Verify that all 53 automated tests across Modules 1 through 7 pass cleanly:
+Verify that all 171 automated tests across all 14 Modules pass cleanly:
 
 ```bash
 python manage.py test
@@ -167,7 +175,7 @@ python manage.py test
 
 Expected output:
 ```text
-Ran 53 tests in ~14s
+Ran 171 tests in ~118s
 OK
 ```
 
@@ -297,7 +305,7 @@ git init
 git add .
 
 # Create initial commit
-git commit -m "feat: complete Modules 1-7 (Foundation, Master Data, Guards, Quotations, Roster, Attendance, Live Monitoring)"
+git commit -m "feat: complete Modules 1-14 (Foundation, Master Data, Guards, Quotations, Roster, Attendance, Live Monitoring, Incidents, Panic, Client Portal, Invoices, Weapons, Reports, Payroll)"
 
 # Set default branch to main
 git branch -M main
@@ -307,5 +315,5 @@ git remote add origin https://github.com/<your-username>/<your-repo-name>.git
 git push -u origin main
 ```
 
-Everything is tested, self-contained, and ready for your teammate to continue with Module 8!
+All 14 modules are fully implemented, tested with 171 automated test cases, and ready for deployment!
 

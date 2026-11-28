@@ -4,7 +4,7 @@ A modern, enterprise-grade multi-tenant operations ERP and monitoring platform b
 
 ---
 
-## Current Status: Modules 1–9 Completed (100% Tested)
+## Current Status: Modules 1–14 Completed (100% Tested)
 
 | Module | Title | Status | Tests | Core Capabilities |
 |---|---|---|---|---|
@@ -15,10 +15,15 @@ A modern, enterprise-grade multi-tenant operations ERP and monitoring platform b
 | **Module 5** | Deployment & Roster | Completed | 7/7 | Post Slots, Monthly & Weekly Shift Rosters, Rest Day / Overtime Compliance, Replacement Workflows |
 | **Module 6** | Attendance & Verification | Completed | 6/6 | Geofenced In-App Check-In/Out, GPS + Live Photo Evidence, Offline Sync, Anomaly Flags, Attendance Approvals & Period Closures |
 | **Module 7** | Live Monitoring | Completed | 8/8 | Duty-Time Location Tracking, SVG Radar Map, Decoupled Statuses, Debounced Geofence Alarms, Escalated Alerts, Supervisor Safety Pings, Breadcrumb Trail Replay |
-| **Module 8** | Incident & Request Management | Completed | 10/10 | Forensic Occurrence Intake, In-App Camera SHA-256 Hash Auditing, Immutable Addendums, Supervisor Dual-Signoff Escalation, Unified Inbox, Redacted Client Sharing, Guard Operational Requests, Named-Guard Complaint Shielding |
+| **Module 8** | Incident & Request Management | Completed | 13/13 | Forensic Occurrence Intake, In-App Camera SHA-256 Hash Auditing, Immutable Addendums, Supervisor Dual-Signoff Escalation, Unified Inbox, Redacted Client Sharing, Guard Operational Requests, Named-Guard Complaint Shielding |
 | **Module 9** | Panic & Escalation | Completed | 14/14 | Instant Panic Triggering, Active-Alert Linking, Multi-Route Delivery (Push, Web, SMS), Escalation Stages 0–4, Supervisor Responder Actions, Emergency Services (112) Reference Auditing, False Alarm Verification Workflow, Mandatory Admin Review Closure, Welfare Follow-ups, Controlled Drills Exclusion, Device Readiness Monitoring, Immutable PostgreSQL Timeline Triggers, Sanitized Client-Safe Status, Module 8 Incident Bridge |
+| **Module 10** | Client Portal | Completed | 16/16 | Site-Scoped Client Access, Real-Time Deployment & Guard Safe-Cards, Attendance Verification & Monthly CSV Downloads, Client-Safe Redacted Incidents, Emergency Notice & 112 Trigger, Client Inquiries & Tickets, Admin Client Simulation & Usage Auditing |
+| **Module 11** | Billing & Invoices | Completed | 16/16 | Automated Monthly Billing Generation from Locked Attendance, Pro-Rata & Overtime Calculation, GST HSN/SAC Compliance, Multi-Site Consolidated/Split Invoicing, PDF Generation, Payment Matching, Dispute Lifecycle, 30/60/90-Day Aging Reports |
+| **Module 12** | Armed Guard & Weapons Register | Completed | 22/22 | HQ Armoury & Site Vault Management, Master Arms Licences & Expiry Tracking, Weapon & Ammunition Stock Registers, Biometric Dual-Authorization Daily Issue/Return, Incident Discharges & Mandatory Form-IX Compliance |
+| **Module 13** | Reports & Dashboards | Completed | 17/17 | Operational & Financial Dashboards, 81 Core Security Metrics, Canonical Metric Definitions, Time-Series Historical Comparisons, Scheduled Export Automation (CSV/PDF), Executive Governance Overviews |
+| **Module 14** | Payroll & Compensation | Completed | 20/20 | Monthly Pay Run Engine, Karnataka Minimum Wage Compliance, Overtime Calculations, PF/ESI/PT Statutory Deductions, Advance Tracking & Loan Recovery, Wage Register Generation, Digital Payslips |
 
-**Total Regression Test Suite: 70 / 70 Passing (100%)**
+**Total Regression Test Suite: 171 / 171 Passing (100%)**
 
 ---
 
@@ -66,7 +71,7 @@ cp .env.example .env
 # Run one-shot database initializer (creates schema, tables & seeds default admin)
 python init_db.py
 
-# Run full test suite (53 tests across Modules 1-7)
+# Run full test suite (171 tests across Modules 1-14)
 python manage.py test
 ```
 
