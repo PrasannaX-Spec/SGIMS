@@ -5,7 +5,8 @@ import {
 } from 'lucide-react';
 import { guardApi, masterApi } from '../api';
 
-export default function GuardsScreen() {
+export default function GuardsScreen({ currentUser }) {
+  const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN';
   const [metrics, setMetrics] = useState(null);
   const [guards, setGuards] = useState([]);
   const [postTypes, setPostTypes] = useState([]);
@@ -198,13 +199,15 @@ export default function GuardsScreen() {
             End-to-end security personnel repository, document compliance, armed certifications, and roster eligibility
           </p>
         </div>
-        <button
-          onClick={() => setShowRegisterModal(true)}
-          className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-md hover:bg-slate-800 transition"
-        >
-          <Plus className="w-4 h-4" />
-          Register Walk-In Guard
-        </button>
+        {isAdmin && (
+          <button
+            onClick={() => setShowRegisterModal(true)}
+            className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-md hover:bg-slate-800 transition"
+          >
+            <Plus className="w-4 h-4" />
+            Register Walk-In Guard
+          </button>
+        )}
       </div>
 
       {/* Metrics Header */}

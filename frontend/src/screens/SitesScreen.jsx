@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { MapPin, Plus, Search, Filter, ShieldCheck, Users, Clock, AlertCircle } from 'lucide-react';
 import { masterApi, usersApi } from '../api';
 
-export default function SitesScreen() {
+export default function SitesScreen({ currentUser }) {
+  const isAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN';
   const [sites, setSites] = useState([]);
   const [clients, setClients] = useState([]);
   const [supervisors, setSupervisors] = useState([]);
@@ -153,13 +154,15 @@ export default function SitesScreen() {
             Operational client locations, circular geofence perimeters, supervisor assignments, and instructions
           </p>
         </div>
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-md hover:bg-slate-800 transition"
-        >
-          <Plus className="w-4 h-4" />
-          Add Security Site
-        </button>
+        {isAdmin && (
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-md hover:bg-slate-800 transition"
+          >
+            <Plus className="w-4 h-4" />
+            Add Security Site
+          </button>
+        )}
       </div>
 
       {/* Filter Toolbar */}
@@ -274,20 +277,22 @@ export default function SitesScreen() {
                     <MapPin className="w-4 h-4 text-emerald-600" />
                     Circular Geofence Configuration
                   </h4>
-                  <button
-                    onClick={() => {
-                      setGeoFormData({
-                        latitude: selectedSite.latitude || '',
-                        longitude: selectedSite.longitude || '',
-                        radius_meters: selectedSite.geofence_radius_m || 100,
-                        reason_for_change: '',
-                      });
-                      setShowGeofenceModal(true);
-                    }}
-                    className="px-2.5 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md hover:bg-slate-800"
-                  >
-                    Update Geofence
-                  </button>
+                  {isAdmin && (
+                    <button
+                      onClick={() => {
+                        setGeoFormData({
+                          latitude: selectedSite.latitude || '',
+                          longitude: selectedSite.longitude || '',
+                          radius_meters: selectedSite.geofence_radius_m || 100,
+                          reason_for_change: '',
+                        });
+                        setShowGeofenceModal(true);
+                      }}
+                      className="px-2.5 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md hover:bg-slate-800"
+                    >
+                      Update Geofence
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-gray-600">
@@ -313,19 +318,21 @@ export default function SitesScreen() {
                     <Users className="w-4 h-4 text-slate-700" />
                     Supervisor Assignment
                   </h4>
-                  <button
-                    onClick={() => {
-                      setSupFormData({
-                        supervisor_user_id: '',
-                        role_type: 'primary',
-                        assignment_reason: '',
-                      });
-                      setShowSupervisorModal(true);
-                    }}
-                    className="px-2.5 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md hover:bg-slate-800"
-                  >
-                    Assign Supervisor
-                  </button>
+                  {isAdmin && (
+                    <button
+                      onClick={() => {
+                        setSupFormData({
+                          supervisor_user_id: '',
+                          role_type: 'primary',
+                          assignment_reason: '',
+                        });
+                        setShowSupervisorModal(true);
+                      }}
+                      className="px-2.5 py-1 bg-slate-900 text-white text-[11px] font-semibold rounded-md hover:bg-slate-800"
+                    >
+                      Assign Supervisor
+                    </button>
+                  )}
                 </div>
 
                 <div className="text-gray-600">

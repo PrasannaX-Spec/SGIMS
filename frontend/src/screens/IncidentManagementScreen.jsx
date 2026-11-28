@@ -30,7 +30,7 @@ export default function IncidentManagementScreen({ currentUser }) {
   const isSupervisor = currentUser?.role === 'SUPERVISOR';
   const isGuard = currentUser?.role === 'GUARD';
 
-  const [activeTab, setActiveTab] = useState('incidents'); // incidents, requests, tickets, aging, taxonomies
+  const [activeTab, setActiveTab] = useState('incidents'); // incidents, requests, aging, taxonomies
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
@@ -38,12 +38,10 @@ export default function IncidentManagementScreen({ currentUser }) {
   // Data states
   const [incidents, setIncidents] = useState([]);
   const [requests, setRequests] = useState([]);
-  const [tickets, setTickets] = useState([]);
   const [categories, setCategories] = useState([]);
   const [requestTypes, setRequestTypes] = useState([]);
   const [outcomes, setOutcomes] = useState([]);
   const [sites, setSites] = useState([]);
-  const [agingData, setAgingData] = useState(null);
 
   // Filter states
   const [searchQuery, setSearchQuery] = useState('');
@@ -96,11 +94,6 @@ export default function IncidentManagementScreen({ currentUser }) {
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [requestReplyNote, setRequestReplyNote] = useState('');
 
-  const [showTicketMessageModal, setShowTicketMessageModal] = useState(false);
-  const [selectedTicket, setSelectedTicket] = useState(null);
-  const [ticketMessageText, setTicketMessageText] = useState('');
-  const [ticketMessageVisibility, setTicketMessageVisibility] = useState('CLIENT_VISIBLE');
-
   // Load initial data
   useEffect(() => {
     loadTaxonomies();
@@ -137,7 +130,7 @@ export default function IncidentManagementScreen({ currentUser }) {
     setError(null);
     try {
       const params = {
-        record_type: activeTab === 'incidents' ? 'INCIDENT' : activeTab === 'requests' ? 'REQUEST' : activeTab === 'tickets' ? 'TICKET' : 'ALL',
+        record_type: activeTab === 'incidents' ? 'INCIDENT' : 'REQUEST',
         severity: filterSeverity || undefined,
         status: filterStatus || undefined,
         site_id: filterSite || undefined,
@@ -145,15 +138,9 @@ export default function IncidentManagementScreen({ currentUser }) {
         overdue: filterOverdue ? 'true' : undefined,
       };
 
-      if (activeTab === 'aging') {
-        const agingRes = await incidentApi.getAgingDashboard();
-        setAgingData(agingRes.data);
-      } else {
-        const res = await incidentApi.getUnifiedInbox(params);
-        setIncidents(res.data.incidents || []);
-        setRequests(res.data.requests || []);
-        setTickets(res.data.tickets || []);
-      }
+      const res = await incidentApi.getUnifiedInbox(params);
+      setIncidents(res.data.incidents || []);
+      setRequests(res.data.requests || []);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to fetch inbox data.');
     } finally {
@@ -382,7 +369,7 @@ export default function IncidentManagementScreen({ currentUser }) {
             Module 8: Incident & Request Management
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Forensic incident reporting, immutable timeline audit, guard operational requests, and client portal service tickets.
+            Forensic incident reporting, immutable timeline audit, and guard operational requests.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -446,28 +433,6 @@ export default function IncidentManagementScreen({ currentUser }) {
         >
           <Layers className="w-4 h-4" />
           Guard Requests ({requests.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('tickets')}
-          className={`py-3.5 px-4 text-sm font-medium border-b-2 flex items-center gap-2 transition ${
-            activeTab === 'tickets'
-              ? 'border-red-600 text-red-600 font-semibold'
-              : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-          }`}
-        >
-          <MessageSquare className="w-4 h-4" />
-          Client Tickets ({tickets.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('aging')}
-          className={`py-3.5 px-4 text-sm font-medium border-b-2 flex items-center gap-2 transition ${
-            activeTab === 'aging'
-              ? 'border-red-600 text-red-600 font-semibold'
-              : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-          }`}
-        >
-          <Clock className="w-4 h-4" />
-          Aging & Overdue Dashboard
         </button>
         {isAdmin && (
           <button
@@ -712,121 +677,6 @@ export default function IncidentManagementScreen({ currentUser }) {
             </div>
           )}
 
-          {/* TAB 3: Client Tickets Table */}
-          {activeTab === 'tickets' && (
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm text-gray-600">
-                  <thead className="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-700 uppercase">
-                    <tr>
-                      <th className="py-3 px-4">Ticket #</th>
-                      <th className="py-3 px-4">Client</th>
-                      <th className="py-3 px-4">Site</th>
-                      <th className="py-3 px-4">Type</th>
-                      <th className="py-3 px-4">Subject</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4">Admin Routing</th>
-                      <th className="py-3 px-4 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {tickets.length === 0 ? (
-                      <tr>
-                        <td colSpan="8" className="text-center py-8 text-gray-400">
-                          No client service tickets found.
-                        </td>
-                      </tr>
-                    ) : (
-                      tickets.map((tck) => (
-                        <tr key={tck.ticket_id} className="hover:bg-gray-50 transition">
-                          <td className="py-3 px-4 font-mono font-medium text-gray-900">{tck.ticket_number}</td>
-                          <td className="py-3 px-4 font-medium text-gray-800">{tck.client_name}</td>
-                          <td className="py-3 px-4">{tck.site_name}</td>
-                          <td className="py-3 px-4 text-xs font-semibold text-gray-600">{tck.ticket_type}</td>
-                          <td className="py-3 px-4 truncate max-w-xs">{tck.title}</td>
-                          <td className="py-3 px-4">{getStatusBadge(tck.status)}</td>
-                          <td className="py-3 px-4">
-                            {tck.is_admin_only ? (
-                              <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-800 border border-red-200">
-                                Guard Complaint (Admin Only)
-                              </span>
-                            ) : (
-                              <span className="text-xs text-gray-400">Supervisor</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              onClick={() => {
-                                setSelectedTicket(tck);
-                                setShowTicketMessageModal(true);
-                              }}
-                              className="px-3 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 transition"
-                            >
-                              View & Reply
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: Aging & Overdue Dashboard */}
-          {activeTab === 'aging' && agingData && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white p-5 rounded-xl border border-red-200 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase text-red-600 tracking-wider">Unacknowledged Incidents</span>
-                    <AlertTriangle className="w-5 h-5 text-red-500" />
-                  </div>
-                  <div className="text-3xl font-extrabold text-gray-900 mt-2">{agingData.overdue_incidents_count}</div>
-                  <p className="text-xs text-gray-500 mt-1">Pending acknowledgement &gt; 30 mins</p>
-                </div>
-
-                <div className="bg-white p-5 rounded-xl border border-amber-200 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase text-amber-600 tracking-wider">Stale Investigations</span>
-                    <Clock className="w-5 h-5 text-amber-500" />
-                  </div>
-                  <div className="text-3xl font-extrabold text-gray-900 mt-2">{agingData.stale_investigations_count}</div>
-                  <p className="text-xs text-gray-500 mt-1">Active cases open &gt; 24 hours</p>
-                </div>
-
-                <div className="bg-white p-5 rounded-xl border border-indigo-200 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase text-indigo-600 tracking-wider">Overdue Guard Requests</span>
-                    <Layers className="w-5 h-5 text-indigo-500" />
-                  </div>
-                  <div className="text-3xl font-extrabold text-gray-900 mt-2">{agingData.overdue_requests_count}</div>
-                  <p className="text-xs text-gray-500 mt-1">Relief & equipment requests past SLA</p>
-                </div>
-
-                <div className="bg-white p-5 rounded-xl border border-blue-200 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase text-blue-600 tracking-wider">Overdue Client Tickets</span>
-                    <MessageSquare className="w-5 h-5 text-blue-500" />
-                  </div>
-                  <div className="text-3xl font-extrabold text-gray-900 mt-2">{agingData.overdue_tickets_count}</div>
-                  <p className="text-xs text-gray-500 mt-1">Client queries & issues unresolved</p>
-                </div>
-              </div>
-
-              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                <h3 className="text-base font-bold text-gray-900 mb-2">Escalation Policy & Strict SLA Rules</h3>
-                <ul className="text-sm text-gray-600 space-y-2 list-disc pl-5">
-                  <li><strong>Critical Incidents:</strong> Primary supervisor notification immediately; escalates to Backup Supervisor after 15 mins unacknowledged, Admin after 30 mins.</li>
-                  <li><strong>High Severity Incidents:</strong> Escalates to Backup Supervisor after 30 mins unacknowledged; Admin review mandatory before case closure.</li>
-                  <li><strong>Supervisor Conduct Conflict:</strong> When a report implicates supervisor conduct, self-closure is prevented and handling is rerouted to Admin.</li>
-                  <li><strong>Client Complaints on Named Guards:</strong> Automatically flagged and routed to Admin only, safeguarding guard-supervisor relationships.</li>
-                </ul>
-              </div>
-            </div>
-          )}
-
           {/* TAB 5: Categories & Taxonomies Configuration (Admin Only) */}
           {activeTab === 'taxonomies' && (
             <div className="space-y-6">
@@ -902,211 +752,79 @@ export default function IncidentManagementScreen({ currentUser }) {
               </button>
             </div>
 
-            <div className="p-6 space-y-6">
-              {/* Verification State Banner */}
-              <div className={`p-4 rounded-xl border flex items-center gap-3 ${
-                selectedIncident.verification_state === 'REPORTED_NOT_VERIFIED'
-                  ? 'bg-amber-50 border-amber-200 text-amber-900'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              }`}>
-                {selectedIncident.verification_state === 'REPORTED_NOT_VERIFIED' ? (
-                  <AlertCircle className="w-5 h-5 flex-shrink-0 text-amber-600" />
-                ) : (
-                  <CheckCircle className="w-5 h-5 flex-shrink-0 text-emerald-600" />
-                )}
-                <div className="text-xs">
-                  <p className="font-bold uppercase tracking-wide">
-                    {selectedIncident.verification_state === 'REPORTED_NOT_VERIFIED'
-                      ? 'Reported by guard, not yet verified'
-                      : 'Supervisor Reviewed & Documented'}
-                  </p>
-                  <p className="text-gray-600 mt-0.5">
-                    {selectedIncident.verification_state === 'REPORTED_NOT_VERIFIED'
-                      ? "The system records the guard's account and evidence integrity. A supervisor must investigate on site."
-                      : "Investigation recorded by assigned supervisor. High/Critical cases require final Admin sign-off."}
-                  </p>
-                </div>
-              </div>
-
-              {/* Original Report Section (Strictly Immutable) */}
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold uppercase text-slate-700 tracking-wider flex items-center gap-1.5">
-                    <FileText className="w-4 h-4 text-slate-500" />
-                    Original Guard Submission (Immutable)
+            <div className="p-6 space-y-5">
+              {/* Report Description Card */}
+              <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between text-xs text-slate-500 pb-2 border-b border-slate-200">
+                  <span className="font-semibold text-slate-700">
+                    Reported by: <span className="text-slate-900 font-bold">{selectedIncident.guard_name || 'Guard'}</span> ({selectedIncident.guard_code || 'ID'})
                   </span>
-                  <span className="text-xs text-slate-500">
-                    Reporter: {selectedIncident.guard_name} ({selectedIncident.guard_code})
-                  </span>
-                </div>
-                <p className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">
-                  {selectedIncident.description}
-                </p>
-                <div className="mt-3 pt-3 border-t border-slate-200 text-xs text-slate-500 flex flex-wrap gap-4">
                   <span>Occurred: <strong>{new Date(selectedIncident.occurred_at).toLocaleString()}</strong></span>
-                  <span>Submitted: <strong>{new Date(selectedIncident.submitted_at).toLocaleString()}</strong></span>
-                  <span>Original Severity: <strong>{selectedIncident.original_severity}</strong></span>
-                  <span>Outside Duty: <strong>{selectedIncident.reported_outside_duty ? 'Yes' : 'No'}</strong></span>
+                </div>
+
+                <div className="text-sm text-gray-900 font-medium whitespace-pre-wrap leading-relaxed">
+                  {selectedIncident.description}
+                </div>
+
+                <div className="pt-2 text-xs text-slate-500 flex flex-wrap gap-4">
+                  <span>Site: <strong>{selectedIncident.site_name}</strong></span>
+                  <span>Category: <strong>{selectedIncident.category_name || 'Security Occurrence'}</strong></span>
+                  <span>Reported at: <strong>{new Date(selectedIncident.submitted_at || selectedIncident.created_at).toLocaleString()}</strong></span>
                 </div>
               </div>
 
-              {/* Telemetry & GPS Context Banner */}
-              {selectedIncident.context && (
-                <div className="bg-blue-50 p-4 rounded-xl border border-blue-200 text-xs text-blue-900">
-                  <span className="font-bold uppercase tracking-wider block mb-1">
-                    {selectedIncident.context.location_label}
-                  </span>
-                  <div className="flex flex-wrap gap-4 text-blue-800">
-                    <span>Latitude: <strong>{selectedIncident.context.latitude || 'N/A'}</strong></span>
-                    <span>Longitude: <strong>{selectedIncident.context.longitude || 'N/A'}</strong></span>
-                    <span>Accuracy: <strong>±{selectedIncident.context.accuracy_m || 10}m</strong></span>
-                    <span>Source: <strong>{selectedIncident.context.position_source || 'Site GPS Anchor'}</strong></span>
+              {/* Photo Evidence (if any) */}
+              {selectedIncident.attachments && selectedIncident.attachments.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                    Attached Evidence ({selectedIncident.attachments.length})
+                  </h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {selectedIncident.attachments.map((att) => (
+                      <div key={att.attachment_id} className="p-2 bg-gray-50 border border-gray-200 rounded-lg text-xs space-y-1">
+                        <span className="font-semibold text-gray-800 truncate block">{att.original_file_name || 'Evidence Photo'}</span>
+                        {att.file_url && (
+                          <img src={att.file_url} alt="Evidence" className="w-full h-32 object-cover rounded border border-gray-200" />
+                        )}
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
 
-              {/* Evidence Attachments Gallery with Hash Audit */}
-              <div>
-                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                  <Eye className="w-4 h-4 text-gray-500" />
-                  Evidence Files & SHA-256 Hashes ({selectedIncident.attachments?.length || 0})
-                </h3>
-                {selectedIncident.attachments && selectedIncident.attachments.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {selectedIncident.attachments.map((att) => (
-                      <div key={att.attachment_id} className="p-3 bg-gray-50 border border-gray-200 rounded-lg text-xs space-y-1">
-                        <div className="flex justify-between items-center">
-                          <span className="font-semibold text-gray-800">{att.media_type}: {att.original_file_name || 'Captured Photo'}</span>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            att.verification_state === 'VERIFIED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                          }`}>
-                            {att.verification_state}
-                          </span>
-                        </div>
-                        <div className="font-mono text-[10px] text-gray-500 truncate" title={att.original_hash}>
-                          SHA-256: {att.original_hash}
-                        </div>
-                        <div className="text-gray-400 text-[10px]">
-                          Size: {(att.file_size_bytes / 1024).toFixed(1)} KB | Source: {att.source_type}
-                        </div>
-                      </div>
-                    ))}
+              {/* Resolution Card (when resolved or closed) */}
+              {(selectedIncident.status === 'RESOLVED' || selectedIncident.status === 'CLOSED') && (
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-emerald-800 uppercase flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4 text-emerald-600" />
+                      Resolution Documented
+                    </span>
+                    {selectedIncident.resolved_at && (
+                      <span className="text-emerald-700">{new Date(selectedIncident.resolved_at).toLocaleString()}</span>
+                    )}
                   </div>
-                ) : (
-                  <p className="text-xs text-gray-400 italic">No media attachments attached to this report.</p>
-                )}
-              </div>
-
-              {/* Append-Only Addendums */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
-                    Addendums ({selectedIncident.addendums?.length || 0})
-                  </h3>
-                  <button
-                    onClick={() => setShowAddendumModal(true)}
-                    className="text-xs font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded border border-red-200"
-                  >
-                    + Add Addendum
-                  </button>
+                  <p className="text-emerald-950 font-medium">
+                    {selectedIncident.resolution_note || selectedIncident.resolution_action_taken || 'Verified and resolved on site.'}
+                  </p>
                 </div>
-                {selectedIncident.addendums && selectedIncident.addendums.length > 0 ? (
-                  <div className="space-y-2">
-                    {selectedIncident.addendums.map((add) => (
-                      <div key={add.addendum_id} className="p-3 bg-amber-50/50 border border-amber-200 rounded-lg text-xs">
-                        <div className="flex justify-between text-gray-500 mb-1">
-                          <span className="font-semibold text-gray-800">By: {add.author_name}</span>
-                          <span>{new Date(add.created_at).toLocaleString()}</span>
-                        </div>
-                        <p className="text-gray-800 whitespace-pre-wrap">{add.content}</p>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-gray-400 italic">No subsequent addendums recorded.</p>
-                )}
-              </div>
+              )}
 
-              {/* Immutable Timeline */}
-              <div>
-                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-2">
-                  Immutable Case Timeline
-                </h3>
-                <div className="space-y-2 border-l-2 border-red-200 pl-4 ml-2">
-                  {selectedIncident.timeline && selectedIncident.timeline.map((item) => (
-                    <div key={item.timeline_id} className="text-xs space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-gray-900">{item.action_type}</span>
-                        <span className="text-gray-400">• {new Date(item.created_at).toLocaleTimeString()}</span>
-                        <span className="font-mono text-[10px] text-gray-400">[{item.audit_reference}]</span>
-                      </div>
-                      <p className="text-gray-600">{item.description}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Client Shared Version Status */}
-              <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold uppercase text-gray-700 flex items-center gap-1.5">
-                    <Share2 className="w-4 h-4 text-gray-500" />
-                    Client Shared Version
-                  </span>
-                  <button
-                    onClick={() => {
-                      setShareTitle(`Incident Summary: ${selectedIncident.case_number}`);
-                      setShareSummary(selectedIncident.description.slice(0, 150));
-                      setShareActions(selectedIncident.resolution_action_taken || 'Security team investigated and secured premises.');
-                      setShowShareModal(true);
-                    }}
-                    className="text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 px-2.5 py-1 rounded border border-blue-200"
-                  >
-                    Edit / Publish Client Summary
-                  </button>
-                </div>
-                {selectedIncident.latest_client_version ? (
-                  <div className="text-xs text-gray-600 space-y-1">
-                    <p>Title: <strong>{selectedIncident.latest_client_version.title}</strong></p>
-                    <p>Status: <span className="text-emerald-700 font-semibold">{selectedIncident.latest_client_version.sharing_state}</span></p>
-                    <p className="text-gray-500 italic">"{selectedIncident.latest_client_version.summary}"</p>
-                  </div>
-                ) : (
-                  <p className="text-xs text-gray-400 italic">No approved summary has been shared with client yet.</p>
-                )}
-              </div>
-
-              {/* ACTION TOOLBAR (SUPERVISOR / ADMIN) */}
+              {/* Simplified Action Buttons */}
               <div className="pt-4 border-t border-gray-200 flex flex-wrap gap-2 justify-end">
-                {selectedIncident.status === 'REPORTED' && (
-                  <button
-                    onClick={handleAcknowledge}
-                    className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm"
-                  >
-                    Acknowledge Case
-                  </button>
-                )}
-
-                <button
-                  onClick={() => setShowClassifyModal(true)}
-                  className="px-3 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg"
-                >
-                  Change Category/Severity
-                </button>
-
-                {selectedIncident.status !== 'RESOLVED' && selectedIncident.status !== 'CLOSED' && (
+                {selectedIncident.status !== 'RESOLVED' && selectedIncident.status !== 'CLOSED' && selectedIncident.status !== 'REJECTED_AS_INVALID' && (
                   <>
                     <button
-                      onClick={() => setShowEscalateModal(true)}
-                      className="px-3 py-2 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg"
+                      onClick={() => setShowRejectModal(true)}
+                      className="px-4 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
                     >
-                      Escalate to Admin
+                      Reject as Invalid
                     </button>
                     <button
                       onClick={() => setShowResolveModal(true)}
-                      className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm"
+                      className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition"
                     >
-                      Resolve Case
+                      Resolve Incident
                     </button>
                   </>
                 )}
@@ -1114,7 +832,7 @@ export default function IncidentManagementScreen({ currentUser }) {
                 {selectedIncident.status === 'RESOLVED' && (
                   <button
                     onClick={handleClose}
-                    className="px-4 py-2 text-xs font-bold text-white bg-gray-800 hover:bg-gray-900 rounded-lg shadow-sm"
+                    className="px-4 py-2 text-xs font-bold text-white bg-gray-800 hover:bg-gray-900 rounded-lg shadow-sm transition"
                   >
                     Close Incident
                   </button>
@@ -1123,56 +841,12 @@ export default function IncidentManagementScreen({ currentUser }) {
                 {selectedIncident.status === 'CLOSED' && isAdmin && (
                   <button
                     onClick={() => setShowReopenModal(true)}
-                    className="px-3 py-2 text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-lg"
+                    className="px-3 py-2 text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-lg transition"
                   >
                     Reopen Case
                   </button>
                 )}
-
-                {selectedIncident.status !== 'CLOSED' && selectedIncident.status !== 'REJECTED_AS_INVALID' && (
-                  <button
-                    onClick={() => setShowRejectModal(true)}
-                    className="px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg"
-                  >
-                    Reject as Invalid
-                  </button>
-                )}
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ---------------------------------------------------------------------- */}
-      {/* ADDENDUM MODAL                                                         */}
-      {/* ---------------------------------------------------------------------- */}
-      {showAddendumModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex justify-center items-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4">
-            <h3 className="text-base font-bold text-gray-900">Add Addendum to Case</h3>
-            <p className="text-xs text-gray-500">
-              The original report description is immutable. This addendum will be appended as a separate, dated entry with your signature.
-            </p>
-            <textarea
-              rows="4"
-              value={addendumContent}
-              onChange={(e) => setAddendumContent(e.target.value)}
-              placeholder="Enter supplemental details, corrections, or updates..."
-              className="w-full text-sm p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:outline-none"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setShowAddendumModal(false)}
-                className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleAddAddendum}
-                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg"
-              >
-                Append Addendum
-              </button>
             </div>
           </div>
         </div>
@@ -1183,173 +857,34 @@ export default function IncidentManagementScreen({ currentUser }) {
       {/* ---------------------------------------------------------------------- */}
       {showResolveModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex justify-center items-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-lg w-full space-y-4">
-            <h3 className="text-base font-bold text-gray-900">Document Resolution Outcome</h3>
+          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4 shadow-xl border border-gray-200">
+            <h3 className="text-base font-bold text-gray-900">Resolve Incident</h3>
             <p className="text-xs text-gray-500">
-              Every resolved incident requires an official outcome classification and a detailed explanation of action taken.
+              Document the action taken or findings to conclude this incident report.
             </p>
             <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">Resolution Outcome *</label>
-              <select
-                value={resolveOutcomeId}
-                onChange={(e) => setResolveOutcomeId(e.target.value)}
-                className="w-full p-2 text-sm border border-gray-300 rounded-lg"
-                required
-              >
-                <option value="">Select Outcome...</option>
-                {outcomes.map((o) => (
-                  <option key={o.outcome_id} value={o.outcome_id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">Resolution Note *</label>
+              <label className="text-xs font-semibold text-gray-700 block mb-1">Action Taken / Resolution Note *</label>
               <textarea
                 rows="3"
                 value={resolveNote}
                 onChange={(e) => setResolveNote(e.target.value)}
-                placeholder="Explain the findings and final disposition..."
-                className="w-full p-2.5 text-sm border border-gray-300 rounded-lg"
+                placeholder="Describe actions taken (e.g. inspected gate, secured area)..."
+                className="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-emerald-600 focus:outline-none"
                 required
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">Action Taken</label>
-              <input
-                type="text"
-                value={resolveActionTaken}
-                onChange={(e) => setResolveActionTaken(e.target.value)}
-                placeholder="Immediate actions taken on site..."
-                className="w-full p-2 text-sm border border-gray-300 rounded-lg"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 onClick={() => setShowResolveModal(false)}
-                className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg"
+                className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg"
               >
                 Cancel
               </button>
               <button
                 onClick={handleResolve}
-                className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
+                className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-sm"
               >
                 Confirm Resolution
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ---------------------------------------------------------------------- */}
-      {/* CLIENT SHARING WORKSPACE MODAL                                         */}
-      {/* ---------------------------------------------------------------------- */}
-      {showShareModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex justify-center items-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-lg w-full space-y-4">
-            <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-              <Share2 className="w-5 h-5 text-blue-600" />
-              Prepare Client-Safe Incident Version
-            </h3>
-            <p className="text-xs text-gray-500">
-              Clients never receive raw guard reports, internal investigation notes, guard home/phone details, or raw coordinates.
-            </p>
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">Approved Title *</label>
-              <input
-                type="text"
-                value={shareTitle}
-                onChange={(e) => setShareTitle(e.target.value)}
-                className="w-full p-2 text-sm border border-gray-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">Plain-Language Summary *</label>
-              <textarea
-                rows="3"
-                value={shareSummary}
-                onChange={(e) => setShareSummary(e.target.value)}
-                className="w-full p-2.5 text-sm border border-gray-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">Actions Taken *</label>
-              <textarea
-                rows="2"
-                value={shareActions}
-                onChange={(e) => setShareActions(e.target.value)}
-                className="w-full p-2.5 text-sm border border-gray-300 rounded-lg"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                onClick={() => setShowShareModal(false)}
-                className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleShareWithClient}
-                className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
-              >
-                Approve & Publish to Client
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ---------------------------------------------------------------------- */}
-      {/* REOPEN MODAL (ADMIN ONLY)                                              */}
-      {/* ---------------------------------------------------------------------- */}
-      {showReopenModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex justify-center items-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4">
-            <h3 className="text-base font-bold text-gray-900">Reopen Closed Incident</h3>
-            <p className="text-xs text-gray-500">
-              Only Admin can reopen a closed incident. A mandatory reason must be supplied for the immutable timeline.
-            </p>
-            <textarea
-              rows="3"
-              value={reopenReason}
-              onChange={(e) => setReopenReason(e.target.value)}
-              placeholder="State the reason for reopening (e.g. new evidence, client appeal)..."
-              className="w-full text-sm p-3 border border-gray-300 rounded-lg"
-            />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setShowReopenModal(false)} className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg">
-                Cancel
-              </button>
-              <button onClick={handleReopen} className="px-4 py-2 text-xs font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-lg">
-                Confirm Reopen
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ---------------------------------------------------------------------- */}
-      {/* ESCALATE MODAL                                                         */}
-      {/* ---------------------------------------------------------------------- */}
-      {showEscalateModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex justify-center items-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4">
-            <h3 className="text-base font-bold text-gray-900">Escalate Incident</h3>
-            <textarea
-              rows="3"
-              value={escalateReason}
-              onChange={(e) => setEscalateReason(e.target.value)}
-              placeholder="State reason for escalation to Admin..."
-              className="w-full text-sm p-3 border border-gray-300 rounded-lg"
-            />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setShowEscalateModal(false)} className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg">
-                Cancel
-              </button>
-              <button onClick={handleEscalate} className="px-4 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg">
-                Escalate
               </button>
             </div>
           </div>
@@ -1361,23 +896,23 @@ export default function IncidentManagementScreen({ currentUser }) {
       {/* ---------------------------------------------------------------------- */}
       {showRejectModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex justify-center items-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4 shadow-xl border border-gray-200">
             <h3 className="text-base font-bold text-gray-900">Reject Incident as Invalid</h3>
             <p className="text-xs text-gray-500">
-              The report will not be deleted from the database. It will be permanently marked as rejected with your documented reason.
+              Mark this report as invalid (e.g. false alarm, accidental submission, or drill).
             </p>
             <textarea
               rows="3"
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder="Enter explanation for invalidating this report..."
-              className="w-full text-sm p-3 border border-gray-300 rounded-lg"
+              className="w-full text-sm p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-600"
             />
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowRejectModal(false)} className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg">
+              <button onClick={() => setShowRejectModal(false)} className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg">
                 Cancel
               </button>
-              <button onClick={handleReject} className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg">
+              <button onClick={handleReject} className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition shadow-sm">
                 Reject Case
               </button>
             </div>
@@ -1386,50 +921,28 @@ export default function IncidentManagementScreen({ currentUser }) {
       )}
 
       {/* ---------------------------------------------------------------------- */}
-      {/* CLASSIFICATION UPDATE MODAL                                            */}
+      {/* REOPEN MODAL (ADMIN ONLY)                                              */}
       {/* ---------------------------------------------------------------------- */}
-      {showClassifyModal && (
+      {showReopenModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex justify-center items-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4">
-            <h3 className="text-base font-bold text-gray-900">Update Category & Severity</h3>
+          <div className="bg-white rounded-xl p-6 max-w-md w-full space-y-4 shadow-xl border border-gray-200">
+            <h3 className="text-base font-bold text-gray-900">Reopen Closed Incident</h3>
             <p className="text-xs text-gray-500">
-              The original guard-suggested values will be safely preserved in the audit log.
+              Only Admin can reopen a closed incident. State the reason for reopening.
             </p>
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">New Category</label>
-              <select
-                value={classifyCategory}
-                onChange={(e) => setClassifyCategory(e.target.value)}
-                className="w-full p-2 text-sm border border-gray-300 rounded-lg"
-              >
-                <option value="">Keep current category</option>
-                {categories.map((c) => (
-                  <option key={c.category_id} value={c.category_id}>
-                    {c.name} {c.sensitive ? '(Sensitive)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-gray-700 block mb-1">New Severity</label>
-              <select
-                value={classifySeverity}
-                onChange={(e) => setClassifySeverity(e.target.value)}
-                className="w-full p-2 text-sm border border-gray-300 rounded-lg"
-              >
-                <option value="">Keep current severity</option>
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="CRITICAL">Critical</option>
-              </select>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setShowClassifyModal(false)} className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg">
+            <textarea
+              rows="3"
+              value={reopenReason}
+              onChange={(e) => setReopenReason(e.target.value)}
+              placeholder="State the reason for reopening (e.g. new evidence)..."
+              className="w-full text-sm p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-orange-600"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setShowReopenModal(false)} className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg">
                 Cancel
               </button>
-              <button onClick={handleClassify} className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg">
-                Save Classification
+              <button onClick={handleReopen} className="px-4 py-2 text-xs font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition shadow-sm">
+                Confirm Reopen
               </button>
             </div>
           </div>
@@ -1590,95 +1103,6 @@ export default function IncidentManagementScreen({ currentUser }) {
         </div>
       )}
 
-      {/* ---------------------------------------------------------------------- */}
-      {/* CLIENT TICKET REPLY MODAL                                              */}
-      {/* ---------------------------------------------------------------------- */}
-      {showTicketMessageModal && selectedTicket && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex justify-center items-center p-4">
-          <div className="bg-white rounded-xl p-6 max-w-lg w-full space-y-4 max-h-[85vh] overflow-y-auto">
-            <h3 className="text-base font-bold text-gray-900">
-              Ticket #{selectedTicket.ticket_number} - {selectedTicket.title}
-            </h3>
-            <p className="text-xs text-gray-600 bg-slate-50 p-3 rounded-lg border border-slate-200">
-              {selectedTicket.description}
-            </p>
-
-            {/* Existing Messages */}
-            <div className="space-y-2 max-h-48 overflow-y-auto border p-2 rounded-lg">
-              {selectedTicket.messages && selectedTicket.messages.map((m) => (
-                <div key={m.message_id} className={`p-2 rounded text-xs ${
-                  m.visibility === 'INTERNAL' ? 'bg-amber-50 border border-amber-200' : 'bg-blue-50 border border-blue-200'
-                }`}>
-                  <div className="flex justify-between font-semibold mb-0.5">
-                    <span>{m.actor_name} {m.visibility === 'INTERNAL' && '(Internal Note)'}</span>
-                    <span className="text-[10px] text-gray-400">{new Date(m.created_at).toLocaleTimeString()}</span>
-                  </div>
-                  <p>{m.message}</p>
-                </div>
-              ))}
-            </div>
-
-            <textarea
-              rows="3"
-              value={ticketMessageText}
-              onChange={(e) => setTicketMessageText(e.target.value)}
-              placeholder="Type message..."
-              className="w-full text-sm p-3 border border-gray-300 rounded-lg"
-            />
-
-            {!isGuard && (
-              <div className="flex items-center gap-3">
-                <label className="text-xs font-semibold text-gray-700">Visibility:</label>
-                <label className="flex items-center gap-1 text-xs cursor-pointer">
-                  <input
-                    type="radio"
-                    name="ticketVis"
-                    value="CLIENT_VISIBLE"
-                    checked={ticketMessageVisibility === 'CLIENT_VISIBLE'}
-                    onChange={() => setTicketMessageVisibility('CLIENT_VISIBLE')}
-                  />
-                  Client Visible
-                </label>
-                <label className="flex items-center gap-1 text-xs cursor-pointer">
-                  <input
-                    type="radio"
-                    name="ticketVis"
-                    value="INTERNAL"
-                    checked={ticketMessageVisibility === 'INTERNAL'}
-                    onChange={() => setTicketMessageVisibility('INTERNAL')}
-                  />
-                  Internal Note (Private)
-                </label>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                onClick={() => setShowTicketMessageModal(false)}
-                className="px-3 py-2 text-xs font-medium text-gray-600 bg-gray-100 rounded-lg"
-              >
-                Close
-              </button>
-              <button
-                onClick={async () => {
-                  if (!ticketMessageText.trim()) return;
-                  await incidentApi.sendMessageClientTicket(selectedTicket.ticket_id, {
-                    message: ticketMessageText,
-                    visibility: ticketMessageVisibility,
-                  });
-                  setShowTicketMessageModal(false);
-                  setTicketMessageText('');
-                  fetchInbox();
-                }}
-                className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center gap-1.5"
-              >
-                <Send className="w-3.5 h-3.5" />
-                Send Message
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

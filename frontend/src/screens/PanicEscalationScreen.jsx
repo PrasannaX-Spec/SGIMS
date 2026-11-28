@@ -270,6 +270,19 @@ export default function PanicEscalationScreen({ currentUser }) {
     }
   };
 
+  const handleQuickResolve = async (alertId) => {
+    const reason = window.prompt("Enter resolution explanation:", "Situation verified on site and resolved by supervisor.");
+    if (!reason) return;
+    try {
+      await panicApi.quickResolveAlert(alertId, { explanation: reason, outcome: 'RESOLVED' });
+      setSuccessMsg("Alert resolved and closed in 1 tap!");
+      setTimeout(() => setSuccessMsg(null), 3000);
+      fetchActiveAlerts();
+    } catch (err) {
+      setError(err.response?.data?.detail || err.message || "Failed to resolve alert.");
+    }
+  };
+
   // Switch tabs
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -277,11 +290,6 @@ export default function PanicEscalationScreen({ currentUser }) {
     setSuccessMsg(null);
     if (tab === 'active') fetchActiveAlerts();
     if (tab === 'history') fetchHistoryAlerts();
-    if (tab === 'config') fetchConfig();
-    if (tab === 'metrics') fetchMetrics();
-    if (tab === 'readiness') fetchReadiness();
-    if (tab === 'drills') fetchDrills();
-    if (tab === 'client_safe') fetchClientSafe(selectedSiteForClient);
   };
 
   const loadAlertDetail = async (alertId) => {
@@ -712,60 +720,6 @@ export default function PanicEscalationScreen({ currentUser }) {
           <span>Alert History</span>
         </button>
 
-        <button
-          onClick={() => handleTabChange('config')}
-          className={`py-3.5 px-4 font-semibold text-xs border-b-2 flex items-center space-x-2 whitespace-nowrap ${activeTab === 'config'
-              ? 'border-red-600 text-red-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-        >
-          <ShieldAlert className="w-4 h-4" />
-          <span>Escalation Rules</span>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('drills')}
-          className={`py-3.5 px-4 font-semibold text-xs border-b-2 flex items-center space-x-2 whitespace-nowrap ${activeTab === 'drills'
-              ? 'border-red-600 text-red-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-        >
-          <PlayCircle className="w-4 h-4" />
-          <span>Emergency Drills</span>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('readiness')}
-          className={`py-3.5 px-4 font-semibold text-xs border-b-2 flex items-center space-x-2 whitespace-nowrap ${activeTab === 'readiness'
-              ? 'border-red-600 text-red-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-        >
-          <Smartphone className="w-4 h-4" />
-          <span>Device Readiness</span>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('client_safe')}
-          className={`py-3.5 px-4 font-semibold text-xs border-b-2 flex items-center space-x-2 whitespace-nowrap ${activeTab === 'client_safe'
-              ? 'border-red-600 text-red-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-        >
-          <Eye className="w-4 h-4" />
-          <span>Client Safe Portal View</span>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('metrics')}
-          className={`py-3.5 px-4 font-semibold text-xs border-b-2 flex items-center space-x-2 whitespace-nowrap ${activeTab === 'metrics'
-              ? 'border-red-600 text-red-600'
-              : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-        >
-          <Activity className="w-4 h-4" />
-          <span>Analytics & Metrics</span>
-        </button>
       </div>
 
       {/* TAB 1: ACTIVE EMERGENCIES MONITOR */}
@@ -804,7 +758,6 @@ export default function PanicEscalationScreen({ currentUser }) {
                       <div className="flex items-center space-x-2">
                         <span className="text-sm font-extrabold text-gray-900">{alert.alert_number}</span>
                         {getStatusBadge(alert.alert_status)}
-                        {getStageBadge(alert.current_escalation_stage)}
                         {alert.test_flag && (
                           <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-100 text-purple-700">
                             TEST
@@ -837,6 +790,15 @@ export default function PanicEscalationScreen({ currentUser }) {
                     </div>
 
                     <div className="flex items-center space-x-2">
+                      {(isAdmin || isSupervisor) && (
+                        <button
+                          onClick={() => handleQuickResolve(alert.panic_alert_id)}
+                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded flex items-center shadow-xs transition"
+                          title="Resolve on just one tap with explanation"
+                        >
+                          ⚡ 1-Tap Resolve
+                        </button>
+                      )}
                       {alert.alert_status === 'TRIGGERED' && (
                         <button
                           onClick={() => handleAcknowledge(alert.panic_alert_id)}
@@ -868,7 +830,7 @@ export default function PanicEscalationScreen({ currentUser }) {
       {activeTab === 'history' && (
         <div className="bg-white rounded-b-lg shadow-sm border border-t-0 border-gray-200 p-6 space-y-4">
           {/* Filter Bar */}
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-3 text-gray-400" />
               <input
@@ -911,20 +873,6 @@ export default function PanicEscalationScreen({ currentUser }) {
               </select>
             </div>
 
-            <div>
-              <select
-                value={filterStage}
-                onChange={(e) => setFilterStage(e.target.value)}
-                className="w-full py-2 px-3 text-xs border border-gray-300 rounded-md"
-              >
-                <option value="">All Stages</option>
-                <option value="0">Stage 0</option>
-                <option value="1">Stage 1</option>
-                <option value="2">Stage 2</option>
-                <option value="3">Stage 3</option>
-              </select>
-            </div>
-
             <div className="flex items-center space-x-2">
               <label className="flex items-center space-x-1.5 text-xs text-gray-700 cursor-pointer">
                 <input
@@ -955,7 +903,6 @@ export default function PanicEscalationScreen({ currentUser }) {
                   <th className="px-4 py-3 text-left">Site</th>
                   <th className="px-4 py-3 text-left">Trigger Time</th>
                   <th className="px-4 py-3 text-left">Status</th>
-                  <th className="px-4 py-3 text-left">Stage</th>
                   <th className="px-4 py-3 text-left">Type</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -963,7 +910,7 @@ export default function PanicEscalationScreen({ currentUser }) {
               <tbody className="bg-white divide-y divide-gray-200">
                 {historyAlerts.length === 0 ? (
                   <tr>
-                    <td colSpan="8" className="px-4 py-8 text-center text-gray-500">
+                    <td colSpan="7" className="px-4 py-8 text-center text-gray-500">
                       No panic alerts found matching criteria.
                     </td>
                   </tr>
@@ -980,7 +927,6 @@ export default function PanicEscalationScreen({ currentUser }) {
                         {new Date(a.trigger_server_time).toLocaleString()}
                       </td>
                       <td className="px-4 py-3">{getStatusBadge(a.alert_status)}</td>
-                      <td className="px-4 py-3">{getStageBadge(a.current_escalation_stage)}</td>
                       <td className="px-4 py-3">
                         {a.test_flag ? (
                           <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-purple-100 text-purple-800">
@@ -1020,466 +966,6 @@ export default function PanicEscalationScreen({ currentUser }) {
       )}
 
       {/* TAB 3: ESCALATION RULES & CONFIG */}
-      {activeTab === 'config' && (
-        <div className="bg-white rounded-b-lg shadow-sm border border-t-0 border-gray-200 p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
-                Configurable Escalation Ladder & Intervals
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Multi-tier escalation stages (0 to 3) triggered when unacknowledged.
-              </p>
-            </div>
-            {isAdmin && (
-              <button
-                onClick={async () => {
-                  try {
-                    await panicApi.updateConfig(config);
-                    setSuccessMsg('Escalation configuration saved successfully.');
-                  } catch (err) {
-                    setError(err.message || 'Failed to save config');
-                  }
-                }}
-                className="px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-md hover:bg-slate-800"
-              >
-                Save Settings
-              </button>
-            )}
-          </div>
-
-          {config ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
-              <div className="p-4 border border-gray-200 rounded-lg space-y-4 bg-gray-50/50">
-                <h3 className="font-bold text-gray-900 text-sm flex items-center">
-                  <Clock className="w-4 h-4 mr-1.5 text-blue-600" /> Escalation Intervals (Minutes)
-                </h3>
-
-                <div>
-                  <label className="block text-gray-700 font-medium mb-1">
-                    Stage 1 Escalation Interval (minutes):
-                  </label>
-                  <input
-                    type="number"
-                    value={config.stage1_interval_minutes}
-                    disabled={!isAdmin}
-                    onChange={(e) => setConfig({ ...config, stage1_interval_minutes: Number(e.target.value) })}
-                    className="w-full p-2 border border-gray-300 rounded bg-white text-xs"
-                  />
-                  <span className="text-gray-400 text-[11px]">Primary site supervisor notified. Default: 3 min.</span>
-                </div>
-
-                <div>
-                  <label className="block text-gray-700 font-medium mb-1">
-                    Stage 2 Escalation Interval (minutes):
-                  </label>
-                  <input
-                    type="number"
-                    value={config.stage2_interval_minutes}
-                    disabled={!isAdmin}
-                    onChange={(e) => setConfig({ ...config, stage2_interval_minutes: Number(e.target.value) })}
-                    className="w-full p-2 border border-gray-300 rounded bg-white text-xs"
-                  />
-                  <span className="text-gray-400 text-[11px]">Backup supervisor & Admin duty officers. Default: 5 min.</span>
-                </div>
-
-                <div>
-                  <label className="block text-gray-700 font-medium mb-1">
-                    Stage 3 Escalation Interval (minutes):
-                  </label>
-                  <input
-                    type="number"
-                    value={config.stage3_interval_minutes}
-                    disabled={!isAdmin}
-                    onChange={(e) => setConfig({ ...config, stage3_interval_minutes: Number(e.target.value) })}
-                    className="w-full p-2 border border-gray-300 rounded bg-white text-xs"
-                  />
-                  <span className="text-gray-400 text-[11px]">Critical escalation notice sent to client escalation contacts. Default: 10 min.</span>
-                </div>
-
-                <div>
-                  <label className="block text-gray-700 font-medium mb-1">
-                    No-Acknowledgement Warning Interval (minutes):
-                  </label>
-                  <input
-                    type="number"
-                    value={config.no_ack_warning_interval_minutes}
-                    disabled={!isAdmin}
-                    onChange={(e) => setConfig({ ...config, no_ack_warning_interval_minutes: Number(e.target.value) })}
-                    className="w-full p-2 border border-gray-300 rounded bg-white text-xs"
-                  />
-                  <span className="text-gray-400 text-[11px]">High-priority repeated alarm if zero responses. Default: 2 min.</span>
-                </div>
-              </div>
-
-              <div className="p-4 border border-gray-200 rounded-lg space-y-4 bg-gray-50/50">
-                <h3 className="font-bold text-gray-900 text-sm flex items-center">
-                  <PhoneCall className="w-4 h-4 mr-1.5 text-emerald-600" /> Emergency Recipient Fallbacks
-                </h3>
-
-                <div>
-                  <label className="block text-gray-700 font-medium mb-1">
-                    Backup On-Call Phone Number:
-                  </label>
-                  <input
-                    type="text"
-                    value={config.backup_on_call_phone || ''}
-                    disabled={!isAdmin}
-                    onChange={(e) => setConfig({ ...config, backup_on_call_phone: e.target.value })}
-                    className="w-full p-2 border border-gray-300 rounded bg-white text-xs"
-                    placeholder="+91-9876543210"
-                  />
-                  <span className="text-gray-400 text-[11px]">Automated SMS recipient if no site supervisor assigned.</span>
-                </div>
-
-                <div>
-                  <label className="block text-gray-700 font-medium mb-1">
-                    Alert Re-trigger Cooldown (seconds):
-                  </label>
-                  <input
-                    type="number"
-                    value={config.cooldown_seconds}
-                    disabled={!isAdmin}
-                    onChange={(e) => setConfig({ ...config, cooldown_seconds: Number(e.target.value) })}
-                    className="w-full p-2 border border-gray-300 rounded bg-white text-xs"
-                  />
-                  <span className="text-gray-400 text-[11px]">Debounce window for accidental double taps. Default: 30s.</span>
-                </div>
-
-                <div>
-                  <label className="block text-gray-700 font-medium mb-1">
-                    Notification Repeat Retries:
-                  </label>
-                  <input
-                    type="number"
-                    value={config.max_repeat_retries}
-                    disabled={!isAdmin}
-                    onChange={(e) => setConfig({ ...config, max_repeat_retries: Number(e.target.value) })}
-                    className="w-full p-2 border border-gray-300 rounded bg-white text-xs"
-                  />
-                  <span className="text-gray-400 text-[11px]">Max automated SMS / push retries if unacknowledged.</span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="text-center py-8 text-gray-500 text-xs">Loading configuration...</div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 4: CONTROLLED DRILLS & TESTS */}
-      {activeTab === 'drills' && (
-        <div className="bg-white rounded-b-lg shadow-sm border border-t-0 border-gray-200 p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
-                Controlled Emergency Drills & Mock Tests
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                All alerts triggered during a scheduled drill are marked with <code className="text-purple-700 font-bold">test_flag = True</code> and excluded from real KPIs.
-              </p>
-            </div>
-            <button
-              onClick={() => setShowDrillModal(true)}
-              className="px-3 py-2 bg-purple-600 text-white text-xs font-semibold rounded-md hover:bg-purple-700 flex items-center"
-            >
-              <PlayCircle className="w-4 h-4 mr-1.5" />
-              Schedule New Drill
-            </button>
-          </div>
-
-          <div className="overflow-x-auto border border-gray-200 rounded-md">
-            <table className="min-w-full divide-y divide-gray-200 text-xs">
-              <thead className="bg-gray-50 text-gray-600 font-semibold uppercase">
-                <tr>
-                  <th className="px-4 py-3 text-left">Drill Title</th>
-                  <th className="px-4 py-3 text-left">Site</th>
-                  <th className="px-4 py-3 text-left">Scenario</th>
-                  <th className="px-4 py-3 text-left">Scheduled Period</th>
-                  <th className="px-4 py-3 text-left">Status</th>
-                  <th className="px-4 py-3 text-left">Test Alerts</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {drills.length === 0 ? (
-                  <tr>
-                    <td colSpan="6" className="px-4 py-8 text-center text-gray-500">
-                      No emergency drills recorded. Click "Schedule New Drill" to register a training session.
-                    </td>
-                  </tr>
-                ) : (
-                  drills.map((d) => (
-                    <tr key={d.drill_id}>
-                      <td className="px-4 py-3 font-semibold text-gray-900">{d.title}</td>
-                      <td className="px-4 py-3 text-gray-700">{d.site_name}</td>
-                      <td className="px-4 py-3 text-gray-500">{d.scenario_type}</td>
-                      <td className="px-4 py-3 text-gray-500">
-                        {new Date(d.scheduled_start).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="px-2 py-0.5 text-xs font-semibold rounded bg-purple-100 text-purple-800">
-                          {d.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-bold text-gray-700">{d.alerts_count || 0}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 5: DEVICE READINESS MONITOR */}
-      {activeTab === 'readiness' && (
-        <div className="bg-white rounded-b-lg shadow-sm border border-t-0 border-gray-200 p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
-                Guard Mobile Device Readiness (FR-9.141)
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Monitors background location permission, battery health, mock location spoofing & panic readiness.
-              </p>
-            </div>
-            <button
-              onClick={fetchReadiness}
-              className="px-3 py-1.5 bg-gray-100 text-gray-700 text-xs font-medium rounded hover:bg-gray-200"
-            >
-              Refresh Diagnostics
-            </button>
-          </div>
-
-          <div className="overflow-x-auto border border-gray-200 rounded-md">
-            <table className="min-w-full divide-y divide-gray-200 text-xs">
-              <thead className="bg-gray-50 text-gray-600 font-semibold uppercase">
-                <tr>
-                  <th className="px-4 py-3 text-left">Guard</th>
-                  <th className="px-4 py-3 text-left">Battery</th>
-                  <th className="px-4 py-3 text-left">Location Permission</th>
-                  <th className="px-4 py-3 text-left">Background GPS</th>
-                  <th className="px-4 py-3 text-left">Mock Location</th>
-                  <th className="px-4 py-3 text-left">App Version</th>
-                  <th className="px-4 py-3 text-left">Last Diagnostics</th>
-                  <th className="px-4 py-3 text-left">Status</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {readinessList.length === 0 ? (
-                  <tr>
-                    <td colSpan="8" className="px-4 py-8 text-center text-gray-500">
-                      No device telemetry logged yet.
-                    </td>
-                  </tr>
-                ) : (
-                  readinessList.map((r) => {
-                    const lowBattery = Number(r.battery_percentage) < 20;
-                    const ready = r.location_permission_granted && !r.mock_location_detected && !lowBattery;
-                    return (
-                      <tr key={r.readiness_id} className="hover:bg-gray-50">
-                        <td className="px-4 py-3 font-semibold text-gray-900">{r.guard_name}</td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`font-semibold ${lowBattery ? 'text-red-600 font-bold' : 'text-gray-700'
-                              }`}
-                          >
-                            {r.battery_percentage}%
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          {r.location_permission_granted ? (
-                            <span className="text-emerald-700 font-medium">GRANTED</span>
-                          ) : (
-                            <span className="text-red-700 font-bold">DENIED</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          {r.background_location_enabled ? (
-                            <span className="text-emerald-700">ENABLED</span>
-                          ) : (
-                            <span className="text-amber-700 font-semibold">RESTRICTED</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          {r.mock_location_detected ? (
-                            <span className="px-1.5 py-0.5 bg-red-100 text-red-800 font-bold rounded">
-                              DETECTED (MOCK)
-                            </span>
-                          ) : (
-                            <span className="text-emerald-700">CLEAN</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-gray-600">{r.app_version || 'v1.0.0'}</td>
-                        <td className="px-4 py-3 text-gray-500">
-                          {new Date(r.last_heartbeat_at).toLocaleTimeString()}
-                        </td>
-                        <td className="px-4 py-3">
-                          {ready ? (
-                            <span className="px-2 py-0.5 text-xs font-bold rounded bg-emerald-100 text-emerald-800">
-                              READY
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 text-xs font-bold rounded bg-red-100 text-red-800">
-                              ATTENTION REQ
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 6: CLIENT SAFE PORTAL VIEW */}
-      {activeTab === 'client_safe' && (
-        <div className="bg-white rounded-b-lg shadow-sm border border-t-0 border-gray-200 p-6 space-y-6">
-          <div>
-            <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
-              Client Portal Sanitized View (Section 7.1 / FR-9.150)
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Verified privacy-safe feed for clients. <strong>Never exposes</strong> exact guard coordinates, location trail, guard battery, phone numbers, or supervisor internal investigation notes.
-            </p>
-          </div>
-
-          <div className="max-w-xs">
-            <label className="block text-xs font-medium text-gray-700 mb-1">Select Client Site:</label>
-            <select
-              value={selectedSiteForClient}
-              onChange={(e) => {
-                setSelectedSiteForClient(e.target.value);
-                fetchClientSafe(e.target.value);
-              }}
-              className="w-full py-2 px-3 text-xs border border-gray-300 rounded-md"
-            >
-              {sites.map((s) => (
-                <option key={s.site_id} value={s.site_id}>
-                  {s.site_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {clientSafeStatus ? (
-            <div className="p-5 border border-slate-200 rounded-lg bg-slate-50/50 space-y-4 max-w-lg">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500">Site Monitored:</span>
-                <span className="text-xs font-bold text-slate-900">{clientSafeStatus.site_name}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500">Security Status:</span>
-                <span className={`px-2 py-0.5 text-xs font-bold rounded ${clientSafeStatus.has_active_emergency ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'
-                  }`}>
-                  {clientSafeStatus.status_label}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500">Active Emergencies:</span>
-                <span className="text-xs font-bold text-slate-900">{clientSafeStatus.active_emergency_count}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-500">Last Verified Status Time:</span>
-                <span className="text-xs text-slate-600">
-                  {new Date(clientSafeStatus.timestamp).toLocaleTimeString()}
-                </span>
-              </div>
-              <div className="pt-3 border-t border-slate-200 text-[11px] text-slate-500 italic">
-                {clientSafeStatus.safe_description || 'Site security is actively monitored by response team.'}
-              </div>
-            </div>
-          ) : (
-            <div className="text-xs text-gray-500">Select a site to inspect client-safe status.</div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 7: ANALYTICS & METRICS */}
-      {activeTab === 'metrics' && (
-        <div className="bg-white rounded-b-lg shadow-sm border border-t-0 border-gray-200 p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
-                Emergency Response Operational Performance (FR-9.153)
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Controlled drill tests (<code className="text-purple-700">test_flag=True</code>) are strictly excluded from these operational metrics.
-              </p>
-            </div>
-            <button
-              onClick={fetchMetrics}
-              className="px-3 py-1.5 bg-gray-100 text-gray-700 text-xs font-medium rounded hover:bg-gray-200"
-            >
-              Refresh Metrics
-            </button>
-          </div>
-
-          {metrics ? (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
-                  <div className="text-slate-500 font-medium">Real Emergencies</div>
-                  <div className="text-2xl font-black text-slate-900 mt-1">{metrics.total_real_alerts}</div>
-                  <div className="text-[11px] text-purple-600 mt-1">({metrics.total_test_alerts} drill tests excluded)</div>
-                </div>
-
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
-                  <div className="text-slate-500 font-medium">Avg Time to Acknowledge</div>
-                  <div className="text-2xl font-black text-slate-900 mt-1">
-                    {metrics.avg_time_to_acknowledgement_seconds !== null ? `${metrics.avg_time_to_acknowledgement_seconds}s` : 'N/A'}
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-1">From trigger to first responder ack</div>
-                </div>
-
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
-                  <div className="text-slate-500 font-medium">Avg Time to Resolution</div>
-                  <div className="text-2xl font-black text-slate-900 mt-1">
-                    {metrics.avg_time_to_resolution_seconds !== null ? `${Math.round(metrics.avg_time_to_resolution_seconds / 60)} min` : 'N/A'}
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-1">From trigger to resolved/closed</div>
-                </div>
-
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
-                  <div className="text-slate-500 font-medium">False Alarm Rate</div>
-                  <div className="text-2xl font-black text-amber-600 mt-1">{metrics.false_alarm_rate_percentage}%</div>
-                  <div className="text-[11px] text-slate-400 mt-1">{metrics.false_alarm_count} confirmed false alarms</div>
-                </div>
-              </div>
-
-              {/* Stage breakdown */}
-              <div className="p-4 border border-gray-200 rounded-lg bg-gray-50/50">
-                <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-3">
-                  Escalation Ladder Stage Distribution
-                </h3>
-                <div className="grid grid-cols-4 gap-3 text-center text-xs">
-                  <div className="p-3 bg-white border border-gray-200 rounded">
-                    <span className="text-gray-500 block">Stage 0 (Initial)</span>
-                    <span className="text-lg font-bold text-blue-700">{metrics.stage_breakdown?.stage_0 || 0}</span>
-                  </div>
-                  <div className="p-3 bg-white border border-gray-200 rounded">
-                    <span className="text-gray-500 block">Stage 1 (Primary Sup)</span>
-                    <span className="text-lg font-bold text-amber-700">{metrics.stage_breakdown?.stage_1 || 0}</span>
-                  </div>
-                  <div className="p-3 bg-white border border-gray-200 rounded">
-                    <span className="text-gray-500 block">Stage 2 (Backup & Admin)</span>
-                    <span className="text-lg font-bold text-orange-700">{metrics.stage_breakdown?.stage_2 || 0}</span>
-                  </div>
-                  <div className="p-3 bg-white border border-gray-200 rounded">
-                    <span className="text-gray-500 block">Stage 3 (Client Warn)</span>
-                    <span className="text-lg font-bold text-red-700">{metrics.stage_breakdown?.stage_3_warning || 0}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="text-xs text-gray-500">Loading performance telemetry...</div>
-          )}
-        </div>
-      )}
 
       {/* DETAIL / TRIAGE DRAWER (MODAL) */}
       <Modal
@@ -2219,82 +1705,6 @@ export default function PanicEscalationScreen({ currentUser }) {
               className="px-3 py-1.5 bg-purple-700 text-white font-medium rounded hover:bg-purple-800"
             >
               Save Welfare Record
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* SUB-MODAL: SCHEDULE DRILL */}
-      <Modal
-        isOpen={showDrillModal}
-        onClose={() => setShowDrillModal(false)}
-        title="Schedule Controlled Emergency Drill"
-      >
-        <div className="space-y-4 text-xs">
-          <div>
-            <label className="block text-gray-700 font-medium mb-1">Drill Title:</label>
-            <input
-              type="text"
-              placeholder="e.g. Q4 Night Intrusion Drill"
-              value={drillTitle}
-              onChange={(e) => setDrillTitle(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded"
-            />
-          </div>
-
-          <div>
-            <label className="block text-gray-700 font-medium mb-1">Site:</label>
-            <select
-              value={drillSiteId}
-              onChange={(e) => setDrillSiteId(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded"
-            >
-              <option value="">Select Site</option>
-              {sites.map((s) => (
-                <option key={s.site_id} value={s.site_id}>
-                  {s.site_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-gray-700 font-medium mb-1">Scenario Type:</label>
-            <select
-              value={drillScenario}
-              onChange={(e) => setDrillScenario(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded"
-            >
-              <option value="INTRUSION_SIMULATION">Intrusion Simulation</option>
-              <option value="FIRE_EMERGENCY_DRILL">Fire Emergency Drill</option>
-              <option value="MEDICAL_EVACUATION_DRILL">Medical Evacuation Drill</option>
-              <option value="DISPATCH_LATENCY_TEST">Dispatch Latency Test</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-gray-700 font-medium mb-1">Description / Brief:</label>
-            <textarea
-              rows="2"
-              placeholder="Drill instructions and participating shifts..."
-              value={drillDescription}
-              onChange={(e) => setDrillDescription(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded"
-            />
-          </div>
-
-          <div className="flex justify-end space-x-2">
-            <button
-              onClick={() => setShowDrillModal(false)}
-              className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleCreateDrill}
-              className="px-3 py-1.5 bg-purple-700 text-white font-medium rounded hover:bg-purple-800"
-            >
-              Register Drill
             </button>
           </div>
         </div>

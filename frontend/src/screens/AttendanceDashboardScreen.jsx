@@ -79,14 +79,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
     reason: ''
   });
 
-  // Rejection Modal
-  const [showRejectModal, setShowRejectModal] = useState(false);
-  const [rejectTarget, setRejectTarget] = useState(null);
-  const [rejectReason, setRejectReason] = useState('');
-
-  // Bulk Approval Confirmation Modal
-  const [showBulkModal, setShowBulkModal] = useState(false);
-
   // Period Close Modal
   const [showPeriodModal, setShowPeriodModal] = useState(false);
   const [periodForm, setPeriodForm] = useState({
@@ -115,8 +107,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
   useEffect(() => {
     if (activeTab === 'board') {
       fetchBoardData();
-    } else if (activeTab === 'regularisations') {
-      fetchRegularisations();
     } else if (activeTab === 'periods') {
       fetchPeriods();
     }
@@ -207,50 +197,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
     }
   };
 
-  // Single Record Approve
-  const handleApprove = async (record) => {
-    setActionLoading(true);
-    setMessage({ type: '', text: '' });
-    try {
-      await attendanceApi.approveRecord(record.attendance_id);
-      setMessage({ type: 'success', text: `Attendance for ${record.employee_name} approved successfully.` });
-      fetchBoardData();
-      if (selectedRecordForDetail?.attendance_id === record.attendance_id) {
-        handleOpenDetail(record.attendance_id);
-      }
-    } catch (err) {
-      setMessage({ type: 'error', text: err.message || 'Approval failed.' });
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  // Bulk Approve Clean
-  const handleBulkApprove = async () => {
-    if (!selectedSiteId) {
-      setMessage({ type: 'error', text: 'Please select a specific site before executing bulk approval.' });
-      return;
-    }
-    setActionLoading(true);
-    setMessage({ type: '', text: '' });
-    try {
-      const res = await attendanceApi.bulkApprove({
-        site_id: selectedSiteId,
-        date: selectedDate
-      });
-      setMessage({
-        type: 'success',
-        text: `Bulk approval complete: ${res.data.approved_count} clean records approved. (${res.data.skipped_flagged_count} flagged records skipped for manual review)`
-      });
-      setShowBulkModal(false);
-      fetchBoardData();
-    } catch (err) {
-      setMessage({ type: 'error', text: err.message || 'Bulk approval failed.' });
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
   // Correction Submit
   const handleOpenCorrection = (record) => {
     setCorrectionTarget(record);
@@ -296,36 +242,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
       }
     } catch (err) {
       setMessage({ type: 'error', text: err.message || 'Correction failed.' });
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  // Rejection Submit
-  const handleOpenReject = (record) => {
-    setRejectTarget(record);
-    setRejectReason('');
-    setShowRejectModal(true);
-  };
-
-  const handleRejectSubmit = async (e) => {
-    e.preventDefault();
-    if (!rejectReason.trim()) {
-      setMessage({ type: 'error', text: 'Rejection reason is mandatory.' });
-      return;
-    }
-
-    setActionLoading(true);
-    try {
-      await attendanceApi.rejectRecord(rejectTarget.attendance_id, { reason: rejectReason });
-      setMessage({ type: 'success', text: 'Attendance record rejected.' });
-      setShowRejectModal(false);
-      fetchBoardData();
-      if (selectedRecordForDetail?.attendance_id === rejectTarget.attendance_id) {
-        handleOpenDetail(rejectTarget.attendance_id);
-      }
-    } catch (err) {
-      setMessage({ type: 'error', text: err.message || 'Rejection failed.' });
     } finally {
       setActionLoading(false);
     }
@@ -492,17 +408,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
               Lock Period
             </button>
           )}
-
-          {selectedSiteId && (
-            <button
-              onClick={() => setShowBulkModal(true)}
-              disabled={actionLoading || metrics.pending_approval_count === 0}
-              className="inline-flex items-center px-3 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition"
-            >
-              <CheckCircle2 className="w-4 h-4 mr-1.5" />
-              Bulk Approve Clean
-            </button>
-          )}
         </div>
       </div>
 
@@ -528,7 +433,7 @@ export default function AttendanceDashboardScreen({ currentUser }) {
       )}
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {/* Scheduled */}
         <div className="bg-white p-3 rounded-md border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between text-xs text-gray-500 font-medium">
@@ -547,40 +452,13 @@ export default function AttendanceDashboardScreen({ currentUser }) {
           <div className="mt-1 text-xl font-bold text-blue-700">{metrics.checked_in_count || 0}</div>
         </div>
 
-        {/* Pending Approval */}
-        <div className="bg-white p-3 rounded-md border border-amber-200 shadow-sm bg-amber-50/30">
-          <div className="flex items-center justify-between text-xs text-amber-700 font-medium">
-            <span>Pending</span>
-            <Clock className="w-3.5 h-3.5 text-amber-500" />
-          </div>
-          <div className="mt-1 text-xl font-bold text-amber-800">{metrics.pending_approval_count || 0}</div>
-        </div>
-
         {/* Approved */}
         <div className="bg-white p-3 rounded-md border border-emerald-200 shadow-sm bg-emerald-50/20">
           <div className="flex items-center justify-between text-xs text-emerald-600 font-medium">
-            <span>Approved</span>
+            <span>Verified Duty</span>
             <UserCheck className="w-3.5 h-3.5 text-emerald-500" />
           </div>
           <div className="mt-1 text-xl font-bold text-emerald-700">{metrics.approved_count || 0}</div>
-        </div>
-
-        {/* Late */}
-        <div className="bg-white p-3 rounded-md border border-orange-200 shadow-sm bg-orange-50/20">
-          <div className="flex items-center justify-between text-xs text-orange-600 font-medium">
-            <span>Late Arrivals</span>
-            <AlertTriangle className="w-3.5 h-3.5 text-orange-500" />
-          </div>
-          <div className="mt-1 text-xl font-bold text-orange-700">{metrics.late_count || 0}</div>
-        </div>
-
-        {/* Flagged / Anomalies */}
-        <div className="bg-white p-3 rounded-md border border-red-200 shadow-sm bg-red-50/20">
-          <div className="flex items-center justify-between text-xs text-red-600 font-medium">
-            <span>Flagged</span>
-            <AlertOctagon className="w-3.5 h-3.5 text-red-500" />
-          </div>
-          <div className="mt-1 text-xl font-bold text-red-700">{metrics.flagged_count || 0}</div>
         </div>
 
         {/* Absent */}
@@ -615,18 +493,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
           >
             <Clock className="w-4 h-4" />
             Duty Attendance Board
-          </button>
-
-          <button
-            onClick={() => setActiveTab('regularisations')}
-            className={`py-3 px-1 border-b-2 font-medium text-sm flex items-center gap-2 ${
-              activeTab === 'regularisations'
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            <History className="w-4 h-4" />
-            Regularisation Requests
           </button>
 
           {isAdmin && (
@@ -704,10 +570,7 @@ export default function AttendanceDashboardScreen({ currentUser }) {
             <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-medium">
               {[
                 { id: 'ALL', label: 'All Records' },
-                { id: 'pending_approval', label: 'Pending Review' },
-                { id: 'flagged', label: 'Flagged Only' },
-                { id: 'approved', label: 'Approved' },
-                { id: 'late', label: 'Late' },
+                { id: 'approved', label: 'Verified Duty' },
                 { id: 'absent', label: 'Absent' },
               ].map((filter) => (
                 <button
@@ -746,28 +609,25 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                     <th className="px-4 py-3">Actual Check-In</th>
                     <th className="px-4 py-3">Actual Check-Out</th>
                     <th className="px-4 py-3">Worked (OT)</th>
-                    <th className="px-4 py-3">Verification & Flags</th>
-                    <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 bg-white">
                   {loading ? (
                     <tr>
-                      <td colSpan="9" className="px-4 py-12 text-center text-gray-500">
+                      <td colSpan="7" className="px-4 py-12 text-center text-gray-500">
                         <RefreshCw className="w-6 h-6 animate-spin mx-auto text-gray-400 mb-2" />
                         Loading attendance board...
                       </td>
                     </tr>
                   ) : records.length === 0 ? (
                     <tr>
-                      <td colSpan="9" className="px-4 py-12 text-center text-gray-500">
+                      <td colSpan="7" className="px-4 py-12 text-center text-gray-500">
                         No attendance records found for this date and filter criteria.
                       </td>
                     </tr>
                   ) : (
                     records.map((rec) => {
-                      const hasFlags = rec.flags_count > 0;
                       return (
                         <tr key={rec.attendance_id} className="hover:bg-gray-50/80 transition">
                           {/* Guard Info */}
@@ -837,26 +697,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                             )}
                           </td>
 
-                          {/* Flags */}
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            {hasFlags ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-800 gap-1">
-                                <AlertTriangle className="w-3.5 h-3.5 text-red-600" />
-                                {rec.flags_count} Anomaly Flag{rec.flags_count > 1 ? 's' : ''}
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 gap-1">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                Verified Clean
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Status */}
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            {getStatusBadge(rec.status)}
-                          </td>
-
                           {/* Action Buttons */}
                           <td className="px-4 py-3 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-1.5">
@@ -869,18 +709,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                                 <Eye className="w-4 h-4" />
                               </button>
 
-                              {/* Quick Approve (Supervisor/Admin) */}
-                              {rec.status === 'pending_approval' && (
-                                <button
-                                  onClick={() => handleApprove(rec)}
-                                  disabled={actionLoading}
-                                  className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded transition"
-                                  title="Approve Attendance"
-                                >
-                                  <Check className="w-4 h-4" />
-                                </button>
-                              )}
-
                               {/* Manual Correction */}
                               <button
                                 onClick={() => handleOpenCorrection(rec)}
@@ -889,17 +717,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                               >
                                 <Edit2 className="w-4 h-4" />
                               </button>
-
-                              {/* Reject */}
-                              {rec.status === 'pending_approval' && (
-                                <button
-                                  onClick={() => handleOpenReject(rec)}
-                                  className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition"
-                                  title="Reject Attendance"
-                                >
-                                  <X className="w-4 h-4" />
-                                </button>
-                              )}
 
                               {/* Mark Absent */}
                               {!rec.actual_check_in && rec.status !== 'absent' && (
@@ -916,121 +733,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                         </tr>
                       );
                     })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: REGULARISATION REQUESTS */}
-      {activeTab === 'regularisations' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-md border border-gray-200 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-gray-900">Missed Attendance Regularisation Queue</h3>
-                <p className="text-xs text-gray-500">
-                  Requests submitted by guards for missed punches, subject to monthly regularisation limits (max 3/month).
-                </p>
-              </div>
-              <button
-                onClick={fetchRegularisations}
-                className="p-1.5 text-gray-500 hover:text-gray-700 rounded hover:bg-gray-200"
-              >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 text-sm">
-                <thead className="bg-gray-50 text-gray-600 text-xs font-semibold uppercase tracking-wider text-left">
-                  <tr>
-                    <th className="px-4 py-3">Guard Name</th>
-                    <th className="px-4 py-3">Site & Shift</th>
-                    <th className="px-4 py-3">Duty Date</th>
-                    <th className="px-4 py-3">Claimed Punch Times</th>
-                    <th className="px-4 py-3">Guard Reason</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Decision</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 bg-white">
-                  {loading ? (
-                    <tr>
-                      <td colSpan="7" className="px-4 py-12 text-center text-gray-500">
-                        <RefreshCw className="w-6 h-6 animate-spin mx-auto text-gray-400 mb-2" />
-                        Loading regularisations...
-                      </td>
-                    </tr>
-                  ) : regularisations.length === 0 ? (
-                    <tr>
-                      <td colSpan="7" className="px-4 py-12 text-center text-gray-500">
-                        No pending regularisation requests found.
-                      </td>
-                    </tr>
-                  ) : (
-                    regularisations.map((reg) => (
-                      <tr key={reg.request_id} className="hover:bg-gray-50">
-                        <td className="px-4 py-3 font-semibold text-gray-900">
-                          {reg.employee_name}
-                          <div className="text-xs font-normal text-gray-500 font-mono">{reg.employee_code}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-gray-900">{reg.site_name}</div>
-                          <div className="text-xs text-gray-500">{reg.shift_name}</div>
-                        </td>
-                        <td className="px-4 py-3 text-gray-700">{reg.duty_date}</td>
-                        <td className="px-4 py-3 text-xs text-gray-600">
-                          In: {formatTime(reg.claimed_check_in)} | Out: {formatTime(reg.claimed_check_out)}
-                        </td>
-                        <td className="px-4 py-3 text-gray-700 max-w-xs truncate" title={reg.reason}>
-                          {reg.reason}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
-                              reg.status === 'APPROVED'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : reg.status === 'REJECTED'
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {reg.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          {reg.status === 'PENDING' && (
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => {
-                                  setRegTarget(reg);
-                                  setRegDecision('APPROVED');
-                                  setRegNotes('');
-                                  setShowRegDecisionModal(true);
-                                }}
-                                className="px-2.5 py-1 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded transition"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setRegTarget(reg);
-                                  setRegDecision('REJECTED');
-                                  setRegNotes('');
-                                  setShowRegDecisionModal(true);
-                                }}
-                                className="px-2.5 py-1 text-xs font-semibold bg-red-600 hover:bg-red-700 text-white rounded transition"
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))
                   )}
                 </tbody>
               </table>
@@ -1260,11 +962,11 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                           <>
                             <div className="flex justify-between">
                               <span className="text-gray-500">Distance to Site Center:</span>
-                              <span className="font-semibold text-gray-900">{cap.distance_meters?.toFixed(1) || '--'} meters</span>
+                              <span className="font-semibold text-gray-900">{cap.distance_meters != null ? Number(cap.distance_meters).toFixed(1) : '--'} meters</span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">GPS Accuracy:</span>
-                              <span className="font-medium text-gray-800">&plusmn;{cap.accuracy_meters?.toFixed(1) || '--'}m</span>
+                              <span className="font-medium text-gray-800">&plusmn;{cap.accuracy_meters != null ? Number(cap.accuracy_meters).toFixed(1) : '--'}m</span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">Mock Location Check:</span>
@@ -1313,11 +1015,11 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                           <>
                             <div className="flex justify-between">
                               <span className="text-gray-500">Distance to Site Center:</span>
-                              <span className="font-semibold text-gray-900">{cap.distance_meters?.toFixed(1) || '--'} meters</span>
+                              <span className="font-semibold text-gray-900">{cap.distance_meters != null ? Number(cap.distance_meters).toFixed(1) : '--'} meters</span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">GPS Accuracy:</span>
-                              <span className="font-medium text-gray-800">&plusmn;{cap.accuracy_meters?.toFixed(1) || '--'}m</span>
+                              <span className="font-medium text-gray-800">&plusmn;{cap.accuracy_meters != null ? Number(cap.accuracy_meters).toFixed(1) : '--'}m</span>
                             </div>
                             <div className="flex justify-between">
                               <span className="text-gray-500">Mock Location Check:</span>
@@ -1396,17 +1098,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                 >
                   Edit Times
                 </button>
-                {selectedRecordForDetail.status === 'pending_approval' && (
-                  <button
-                    onClick={() => {
-                      handleApprove(selectedRecordForDetail);
-                    }}
-                    disabled={actionLoading}
-                    className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition"
-                  >
-                    Approve Record
-                  </button>
-                )}
               </div>
             </div>
           </div>
@@ -1493,100 +1184,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* REJECT MODAL */}
-      {/* ========================================================================= */}
-      {showRejectModal && rejectTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-md max-w-md w-full shadow-xl border border-gray-200 p-6 space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-gray-900">
-                Reject Attendance: {rejectTarget.employee_name}
-              </h3>
-              <button onClick={() => setShowRejectModal(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleRejectSubmit} className="space-y-4 text-sm">
-              <p className="text-xs text-gray-500">
-                Rejecting attendance disallows billing and worked hour credit for this shift.
-              </p>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Rejection Reason <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  required
-                  rows="3"
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="State the reason for rejecting this record..."
-                  className="w-full text-sm border-gray-300 rounded-md shadow-sm focus:ring-slate-900 focus:border-slate-900"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t">
-                <button
-                  type="button"
-                  onClick={() => setShowRejectModal(false)}
-                  className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded transition"
-                >
-                  {actionLoading ? 'Rejecting...' : 'Confirm Rejection'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* BULK APPROVAL MODAL */}
-      {/* ========================================================================= */}
-      {showBulkModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-md max-w-md w-full shadow-xl border border-gray-200 p-6 space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-gray-900">Bulk Approve Clean Attendance</h3>
-              <button onClick={() => setShowBulkModal(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-sm text-gray-600">
-              This will approve all records for <strong>{selectedDate}</strong> at the selected site that have{' '}
-              <strong>zero anomaly flags</strong>. Any records with GPS anomalies, clock mismatches, or suspicious devices
-              will be preserved for individual review.
-            </p>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t">
-              <button
-                type="button"
-                onClick={() => setShowBulkModal(false)}
-                className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBulkApprove}
-                disabled={actionLoading}
-                className="px-4 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded transition"
-              >
-                {actionLoading ? 'Approving...' : 'Confirm Bulk Approval'}
-              </button>
-            </div>
           </div>
         </div>
       )}
@@ -1716,64 +1313,6 @@ export default function AttendanceDashboardScreen({ currentUser }) {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* REGULARISATION DECISION MODAL */}
-      {/* ========================================================================= */}
-      {showRegDecisionModal && regTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-md max-w-md w-full shadow-xl border border-gray-200 p-6 space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-base font-bold text-gray-900">
-                {regDecision === 'APPROVED' ? 'Approve' : 'Reject'} Regularisation: {regTarget.employee_name}
-              </h3>
-              <button onClick={() => setShowRegDecisionModal(false)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleRegularisationDecision} className="space-y-4 text-sm">
-              <div className="text-xs text-gray-600 bg-gray-50 p-3 rounded space-y-1">
-                <div><strong>Site:</strong> {regTarget.site_name}</div>
-                <div><strong>Duty Date:</strong> {regTarget.duty_date}</div>
-                <div><strong>Guard Reason:</strong> {regTarget.reason}</div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Supervisor Decision Notes
-                </label>
-                <textarea
-                  rows="3"
-                  value={regNotes}
-                  onChange={(e) => setRegNotes(e.target.value)}
-                  placeholder="Enter decision rationale..."
-                  className="w-full text-sm border-gray-300 rounded-md shadow-sm"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t">
-                <button
-                  type="button"
-                  onClick={() => setShowRegDecisionModal(false)}
-                  className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className={`px-4 py-1.5 text-xs font-semibold text-white rounded transition ${
-                    regDecision === 'APPROVED' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'
-                  }`}
-                >
-                  {actionLoading ? 'Processing...' : `Confirm ${regDecision}`}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
+      </div>
   );
 }
-

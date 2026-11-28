@@ -113,10 +113,6 @@ export default function BillingInvoicesScreen({ currentUser }) {
   // --------------------------------------------------------------------------
   // Lifecycle & Initial Fetch
   // --------------------------------------------------------------------------
-  useEffect(() => {
-    loadInitialData();
-  }, []);
-
   const loadInitialData = async () => {
     setLoading(true);
     setError(null);
@@ -140,6 +136,10 @@ export default function BillingInvoicesScreen({ currentUser }) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadInitialData();
+  }, []);
 
   const refreshInvoices = async () => {
     try {
