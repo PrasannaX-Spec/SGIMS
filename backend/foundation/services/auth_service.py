@@ -264,8 +264,10 @@ def authenticate_user(
         raise PermissionDenied(detail=translate('auth.account_inactive'), code='ACCOUNT_INACTIVE')
 
     # Platform Check (FR-1.17, AC-15):
-    # Web sign-in is for ADMIN and SUPERVISOR only. GUARD and CLIENT refused with WRONG_PLATFORM.
-    if platform.upper() == 'WEB' and user.role in ('GUARD', 'CLIENT'):
+    # In production/test mode, GUARD and CLIENT are restricted to MOBILE platform.
+    # In DEBUG/development mode, web browser access is enabled for simulator & testing.
+    from django.conf import settings
+    if platform.upper() == 'WEB' and user.role not in ('ADMIN', 'SUPERVISOR') and not getattr(settings, 'DEBUG', False):
         record_attempt(user, 'WRONG_PLATFORM', stored_identifier)
         raise PermissionDenied(detail=translate('auth.wrong_platform'), code='WRONG_PLATFORM')
 
@@ -281,7 +283,10 @@ def authenticate_user(
     # Guard Device Binding Check (FR-1.22 to FR-1.28, AC-21, AC-22)
     if user.role == 'GUARD':
         if not device_id:
-            raise PermissionDenied(detail="Device identifier is required for Guard login.", code='DEVICE_REQUIRED')
+            if platform.upper() == 'WEB':
+                device_id = 'WEB-BROWSER-DEVICE'
+            else:
+                raise PermissionDenied(detail="Device identifier is required for Guard login.", code='DEVICE_REQUIRED')
 
         active_binding = BoundDevice.objects.filter(user=user, unbound_at__isnull=True).first()
 

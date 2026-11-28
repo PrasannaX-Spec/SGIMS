@@ -33,12 +33,6 @@ urlpatterns = [
     # Module 3 Guard Management API
     path('api/guards/', include('guard_management.urls')),
 
-    # Module 4 Service Request & Quotation API
-    path('api/commercials/', include('service_quotation.urls')),
-
-    # Module 5 Deployment & Roster API
-    path('api/roster/', include('deployment_roster.urls')),
-
     # Module 6 Attendance API
     path('api/attendance/', include('attendance.urls')),
 
@@ -54,15 +48,6 @@ urlpatterns = [
     # Module 10 Client Portal API
     path('api/portal/', include('client_portal.urls')),
 
-    # Module 11 Billing & Invoices API
-    path('api/billing/', include('billing_invoices.urls')),
-
-    # Module 12 Armed Guard and Weapons Register API
-    path('api/weapons/', include('weapons_register.urls')),
-
     # Module 13 Reports and Dashboards API
     path('api/reports/', include('reports_dashboards.urls')),
-
-    # Module 14 Payroll & Compensation API
-    path('api/payroll/', include('payroll.urls')),
 ]

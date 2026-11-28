@@ -131,7 +131,7 @@ def build_client_dashboard(user: User):
     # 1. Active Panic Banner check (FR-10.27, AC-10.13)
     active_panic = PanicAlert.objects.filter(
         site_id__in=permitted_site_ids,
-        alert_status__in=['TRIGGERED', 'DELIVERING', 'ACKNOWLEDGED', 'RESPONDING']
+        alert_status__in=['TRIGGERED', 'DELIVERING', 'ACKNOWLEDGED', 'RESPONDING', 'GUARD_CONFIRMED_SAFE', 'ESCALATED']
     ).order_by('-trigger_server_time').first()
 
     panic_banner = None
@@ -142,6 +142,8 @@ def build_client_dashboard(user: User):
             'DELIVERING': 'Alert Raised',
             'ACKNOWLEDGED': 'Agency Acknowledged',
             'RESPONDING': 'Responding',
+            'GUARD_CONFIRMED_SAFE': 'Guard Confirmed Safe',
+            'ESCALATED': 'Escalated',
         }
         client_safe_status = status_map.get(active_panic.alert_status, 'Alert Raised')
         panic_banner = {
@@ -356,9 +358,14 @@ def get_site_deployment(user: User, site_id):
             'name': emp.full_name,
             'photo_url': getattr(emp, 'photo_reference', None),
             'employee_code': emp.employee_code,
+            'site_name': site.site_name,
+            'site_id': str(site.site_id),
+            'assigned_shift': a.shift.shift_name if a.shift else 'Security Post',
             'post': a.post_type.name if getattr(a, 'post_type', None) else (a.shift.shift_name if a.shift else 'Security Post'),
             'shift_timing': f"{a.shift.start_time.strftime('%H:%M')} - {a.shift.end_time.strftime('%H:%M')}" if a.shift else 'Standard Shift',
             'status_word': status_word,
+            'attendance_status': status_word,
+            'duty_date': today.strftime('%Y-%m-%d'),
             'last_updated_time': (att.actual_check_in or a.created_at).isoformat() if att else a.created_at.isoformat(),
             'is_replacement': is_replacement_assignment,
             'replacement_time': a.created_at.isoformat() if is_replacement_assignment else None
@@ -370,6 +377,35 @@ def get_site_deployment(user: User, site_id):
             current_shift_guards.append(guard_card)
         else:
             current_shift_guards.append(guard_card)
+
+    assigned_employee_ids = set(assignments.values_list('employee_id', flat=True))
+    extra_attendances = AttendanceRecord.objects.filter(
+        site=site,
+        duty_date=today
+    ).exclude(employee_id__in=assigned_employee_ids).select_related('employee', 'shift')
+    for att in extra_attendances:
+        emp = att.employee
+        if not emp:
+            continue
+        status_word = 'Shift Completed' if att.actual_check_out else 'On Duty'
+        confirmed_on_duty += 1
+        current_shift_guards.append({
+            'guard_id': str(emp.employee_id),
+            'name': emp.full_name,
+            'photo_url': getattr(emp, 'photo_reference', None),
+            'employee_code': emp.employee_code,
+            'site_name': site.site_name,
+            'site_id': str(site.site_id),
+            'assigned_shift': att.shift.shift_name if att.shift else 'Regular Shift',
+            'post': att.shift.shift_name if att.shift else 'Security Post',
+            'shift_timing': f"{att.shift.start_time.strftime('%H:%M')} - {att.shift.end_time.strftime('%H:%M')}" if att.shift else 'Standard Shift',
+            'status_word': status_word,
+            'attendance_status': status_word,
+            'duty_date': today.strftime('%Y-%m-%d'),
+            'last_updated_time': (att.actual_check_in or att.created_at).isoformat(),
+            'is_replacement': False,
+            'replacement_time': None
+        })
 
     shifts = SiteShift.objects.filter(site=site, is_active=True).order_by('start_time')
     shortfall = max(0, required_guards - confirmed_on_duty)
@@ -771,7 +807,7 @@ def get_client_safe_panic_status(user: User, panic_alert_id=None):
     if panic_alert_id:
         qs = qs.filter(panic_alert_id=panic_alert_id)
     else:
-        qs = qs.filter(alert_status__in=['TRIGGERED', 'DELIVERING', 'ACKNOWLEDGED', 'RESPONDING'])
+        qs = qs.filter(alert_status__in=['TRIGGERED', 'DELIVERING', 'ACKNOWLEDGED', 'RESPONDING', 'GUARD_CONFIRMED_SAFE', 'ESCALATED'])
 
     alert = qs.order_by('-trigger_server_time').first()
     if not alert:
@@ -782,7 +818,8 @@ def get_client_safe_panic_status(user: User, panic_alert_id=None):
         'DELIVERING': 'Alert Raised',
         'ACKNOWLEDGED': 'Agency Acknowledged',
         'RESPONDING': 'Responding',
-        'GUARD_CONFIRMED_SAFE': 'Resolved',
+        'GUARD_CONFIRMED_SAFE': 'Guard Confirmed Safe',
+        'ESCALATED': 'Escalated',
         'RESOLVED': 'Resolved',
         'CLOSED': 'Resolved',
     }

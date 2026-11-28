@@ -13,7 +13,7 @@ def parse_bool(val):
     return str(val).lower() in ('true', '1', 'yes', 'on')
 
 DEBUG = parse_bool(config('DJANGO_DEBUG', default=True))
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv())
+ALLOWED_HOSTS = ['*'] if DEBUG else config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv())
 
 # Application definition
 INSTALLED_APPS = [
@@ -131,6 +131,7 @@ SPECTACULAR_SETTINGS = {
 }
 
 # CORS
+CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS',
     default='http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000',

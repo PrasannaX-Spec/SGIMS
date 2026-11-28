@@ -83,6 +83,11 @@ class User(models.Model):
     def is_active(self):
         return self.status == 'ACTIVE'
 
+    @property
+    def site_assignments(self):
+        from master_data.models import SiteSupervisorAssignment
+        return SiteSupervisorAssignment.objects.filter(supervisor_user_id=self.user_id)
+
     def __str__(self):
         return f"{self.full_name} ({self.role})"
 

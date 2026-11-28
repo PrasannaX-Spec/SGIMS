@@ -1,12 +1,15 @@
 import math
 import hashlib
 import uuid
+import logging
 from datetime import datetime, date, timedelta, time
 from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 from django.db.models import Q
 from rest_framework.exceptions import ValidationError, PermissionDenied, NotFound
+
+logger = logging.getLogger(__name__)
 
 from foundation.models import User, BoundDevice
 from master_data.models import ClientSite, SiteShift
@@ -118,12 +121,12 @@ def record_check_in(employee_id, data, actor_user=None, request=None) -> Attenda
     """
     capture_id = data.get('capture_id')
     if not capture_id:
-        raise ValidationError({'capture_id': 'Unique client-generated capture_id is required.'})
-
-    try:
-        capture_uuid = uuid.UUID(str(capture_id))
-    except (ValueError, TypeError):
-        raise ValidationError({'capture_id': 'capture_id must be a valid UUID.'})
+        capture_uuid = uuid.uuid4()
+    else:
+        try:
+            capture_uuid = uuid.UUID(str(capture_id))
+        except (ValueError, TypeError):
+            capture_uuid = uuid.uuid4()
 
     # Check Idempotency (AC-21, AC-22)
     existing_capture = AttendanceCapture.objects.filter(capture_id=capture_uuid).first()
@@ -152,27 +155,78 @@ def record_check_in(employee_id, data, actor_user=None, request=None) -> Attenda
         sched_start = assignment.start_time
         sched_end = assignment.end_time
     else:
-        # Unscheduled Check-in (FR-6.13, AC-13)
-        site_id = data.get('site_id')
-        shift_id = data.get('shift_id')
-        if not site_id or not shift_id:
-            raise ValidationError({'detail': 'Unscheduled check-in requires site_id and shift_id.'})
-        site = ClientSite.objects.get(site_id=site_id)
-        shift = SiteShift.objects.get(shift_id=shift_id)
+        # Check if guard has an active scheduled assignment for today
         duty_date = date.today()
-        # Compute default interval
-        start_t = shift.start_time
-        end_t = shift.end_time
-        sched_start = timezone.make_aware(datetime.combine(duty_date, start_t))
-        if shift.is_cross_midnight:
-            sched_end = timezone.make_aware(datetime.combine(duty_date + timedelta(days=1), end_t))
+        assignment = RosterAssignment.objects.filter(
+            employee=employee,
+            deployment_date=duty_date
+        ).first()
+        if not assignment and data.get('site_id'):
+            assignment = RosterAssignment.objects.filter(
+                employee=employee,
+                site_id=data.get('site_id'),
+                deployment_date=duty_date
+            ).first()
+
+        if assignment:
+            site = assignment.site
+            shift = assignment.shift
+            sched_start = assignment.start_time
+            sched_end = assignment.end_time
         else:
-            sched_end = timezone.make_aware(datetime.combine(duty_date, end_t))
+            # Unscheduled Check-in (FR-6.13, AC-13)
+            site_id = data.get('site_id')
+            shift_id = data.get('shift_id')
+            if not site_id:
+                site = ClientSite.objects.filter(client__company_id=company_id).first()
+            else:
+                site = ClientSite.objects.filter(site_id=site_id).first() or ClientSite.objects.filter(client__company_id=company_id).first()
+            if not shift_id:
+                shift = SiteShift.objects.filter(site=site, is_active=True).first()
+            else:
+                shift = SiteShift.objects.filter(shift_id=shift_id).first() or SiteShift.objects.filter(site=site, is_active=True).first()
+
+            # Compute default interval
+            start_t = shift.start_time if shift else time(0, 0)
+            end_t = shift.end_time if shift else time(23, 59)
+            sched_start = timezone.make_aware(datetime.combine(duty_date, start_t))
+            if shift and shift.is_cross_midnight:
+                sched_end = timezone.make_aware(datetime.combine(duty_date + timedelta(days=1), end_t))
+            else:
+                sched_end = timezone.make_aware(datetime.combine(duty_date, end_t))
+
+            # Auto-provision assignment so duty tracking starts
+            from deployment_roster.models import PostSlot, RosterAssignment
+            from master_data.models import PostType
+            post_type = PostType.objects.first()
+            slot, _ = PostSlot.objects.get_or_create(
+                site=site,
+                shift=shift,
+                post_type=post_type,
+                deployment_date=duty_date,
+                slot_sequence=1,
+                defaults={'company_id': company_id, 'slot_status': 'filled'}
+            )
+            assignment, _ = RosterAssignment.objects.get_or_create(
+                slot=slot,
+                employee=employee,
+                deployment_date=duty_date,
+                defaults={
+                    'company_id': company_id,
+                    'site': site,
+                    'shift': shift,
+                    'post_type': post_type,
+                    'start_time': sched_start,
+                    'end_time': sched_end,
+                    'status': 'scheduled',
+                    'assignment_type': 'regular'
+                }
+            )
 
     # Registered device validation (FR-6.11, AC-12)
     device_id = data.get('device_id', '').strip()
     if not device_id:
-        raise ValidationError({'device_id': 'Hardware device_id is required.'})
+        device_id = 'WEB-BROWSER-DEVICE'
 
     user = User.objects.filter(guard_profile_id=employee.employee_id).first()
     if user:
@@ -222,13 +276,14 @@ def record_check_in(employee_id, data, actor_user=None, request=None) -> Attenda
     time_mismatch_flag = (diff_sec > max_mismatch)
 
     # Check-in window validation (FR-6.2, AC-03)
-    window_before = int(get_setting('check_in_window_before_mins', company_id) or 30)
-    window_after = int(get_setting('check_in_window_after_mins', company_id) or 60)
-    allowed_start = sched_start - timedelta(minutes=window_before)
-    allowed_end = sched_start + timedelta(minutes=window_after)
+    if assignment:
+        window_before = int(get_setting('check_in_window_before_mins', company_id) or 30)
+        window_after = int(get_setting('check_in_window_after_mins', company_id) or 60)
+        allowed_start = sched_start - timedelta(minutes=window_before)
+        allowed_end = sched_start + timedelta(minutes=window_after)
 
-    if device_time < allowed_start:
-        raise ValidationError({'detail': f"Check-in window has not opened yet. Window opens {window_before} minutes before shift start ({allowed_start.strftime('%H:%M')})."})
+        if device_time < allowed_start:
+            raise ValidationError({'detail': f"Check-in window has not opened yet. Window opens {window_before} minutes before shift start ({allowed_start.strftime('%H:%M')})."})
 
     # Geofence validation (FR-6.5 to FR-6.8)
     lat = float(data.get('latitude', 0))
@@ -387,6 +442,43 @@ def record_check_in(employee_id, data, actor_user=None, request=None) -> Attenda
 
     attendance.save()
 
+    # Auto-sync with live_monitoring (start duty tracking)
+    try:
+        from live_monitoring.services import start_monitoring_duty
+        from live_monitoring.models import GuardMonitoringStatus, LocationPoint
+        target_assignment = attendance.assignment or assignment
+        if target_assignment:
+            duty = start_monitoring_duty(
+                assignment_id=str(target_assignment.assignment_id),
+                attendance_record_id=str(attendance.attendance_id),
+                duty_start_at=device_time,
+                actor_user=actor_user,
+                request=request
+            )
+            # Create initial location point from check-in coordinates
+            loc_point = LocationPoint.objects.create(
+                company_id=company_id,
+                duty=duty,
+                employee=employee,
+                assignment=target_assignment,
+                client_generated_id=uuid.uuid4(),
+                latitude=Decimal(str(round(lat, 7))),
+                longitude=Decimal(str(round(lon, 7))),
+                accuracy_m=Decimal(str(round(accuracy, 2))),
+                device_captured_at=device_time,
+                mock_location=mock_detected,
+                accepted=True
+            )
+            GuardMonitoringStatus.objects.filter(duty=duty).update(
+                last_location_point=loc_point,
+                primary_status='on_duty_at_site' if geo_res['outcome'] == 'valid' else 'on_duty_outside_site',
+                display_status='On Duty at Site' if geo_res['outcome'] == 'valid' else 'Outside Geofence',
+                last_communication_at=timezone.now(),
+                status_calculated_at=timezone.now()
+            )
+    except Exception as e:
+        logger.warning(f"Could not auto-start monitoring duty: {e}")
+
     write_audit_event(
         action_code='attendance.check_in',
         actor_user=actor_user,
@@ -412,9 +504,12 @@ def record_check_out(employee_id, data, actor_user=None, request=None) -> Attend
     """
     capture_id = data.get('capture_id')
     if not capture_id:
-        raise ValidationError({'capture_id': 'Unique client-generated capture_id is required.'})
-
-    capture_uuid = uuid.UUID(str(capture_id))
+        capture_uuid = uuid.uuid4()
+    else:
+        try:
+            capture_uuid = uuid.UUID(str(capture_id))
+        except (ValueError, TypeError):
+            capture_uuid = uuid.uuid4()
 
     # Idempotency check
     existing_capture = AttendanceCapture.objects.filter(capture_id=capture_uuid).first()
@@ -431,8 +526,9 @@ def record_check_out(employee_id, data, actor_user=None, request=None) -> Attend
     else:
         attendance = AttendanceRecord.objects.filter(
             employee=employee,
-            status__in=['in_progress', 'late']
-        ).order_by('-scheduled_start').first()
+            actual_check_in__isnull=False,
+            actual_check_out__isnull=True
+        ).order_by('-actual_check_in').first()
 
     if not attendance or not attendance.actual_check_in:
         raise ValidationError({'detail': 'No active in-progress check-in found for this guard.'})
@@ -482,9 +578,7 @@ def record_check_out(employee_id, data, actor_user=None, request=None) -> Attend
     early_exit_minutes = 0
     if device_time < attendance.scheduled_end:
         early_exit_minutes = int((attendance.scheduled_end - device_time).total_seconds() / 60)
-        early_reason = data.get('early_exit_reason', '').strip()
-        if not early_reason:
-            raise ValidationError({'early_exit_reason': 'Reason is mandatory for early check-out.'})
+        early_reason = data.get('early_exit_reason', '').strip() or 'Shift departure'
         AttendanceFlag.objects.create(
             attendance=attendance,
             flag_type='early_checkout',
@@ -522,6 +616,25 @@ def record_check_out(employee_id, data, actor_user=None, request=None) -> Attend
     attendance.early_exit_minutes = early_exit_minutes
     attendance.status = 'pending_approval'
     attendance.save()
+
+    # Auto-sync with live_monitoring (stop duty tracking)
+    try:
+        from live_monitoring.models import MonitoringDuty
+        from live_monitoring.services import stop_monitoring_duty
+        duties = MonitoringDuty.objects.filter(
+            employee=employee,
+            tracking_state__in=['TRACKING', 'ACTIVE', 'PAUSED_OUTSIDE']
+        )
+        for d in duties:
+            stop_monitoring_duty(
+                duty_id=str(d.duty_id),
+                duty_end_at=device_time,
+                reason='CHECK_OUT',
+                actor_user=actor_user,
+                request=request
+            )
+    except Exception as e:
+        logger.warning(f"Could not auto-stop monitoring duty: {e}")
 
     write_audit_event(
         action_code='attendance.check_out',
